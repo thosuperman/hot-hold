@@ -1,0 +1,87 @@
+import { z } from "zod";
+
+const booleanString = z
+  .union([z.boolean(), z.string()])
+  .transform((val) => {
+    if (typeof val === "boolean") return val;
+    return val.toLowerCase() === "true" || val === "1";
+  });
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(0).default(3000),
+  PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
+  WS_AUTH_SECRET: z.string().min(8).default("dev-hot-hold-ws-secret-change-me"),
+
+  TWILIO_ACCOUNT_SID: z.string().default(""),
+  TWILIO_AUTH_TOKEN: z.string().default(""),
+  TWILIO_API_KEY: z.string().default(""),
+  TWILIO_API_SECRET: z.string().default(""),
+  TWILIO_TWIML_APP_SID: z.string().default(""),
+  TWILIO_PHONE_NUMBER: z.string().default(""),
+
+  VALIDATE_TWILIO_SIGNATURE: booleanString.default(true),
+  AUDIO_ROUTING_MODE: z
+    .enum(["conference", "media-streams-fallback"])
+    .default("conference"),
+  HOLD_CHIME_URL: z.string().default(""),
+
+  REDIS_URL: z.string().default(""),
+
+  CONVERSATION_RELAY_STT_PROVIDER: z.string().default("deepgram"),
+  CONVERSATION_RELAY_TTS_PROVIDER: z.string().default("ElevenLabs"),
+  NPC_A_VOICE: z.string().default("21m00Tcm4TlvDq8ikWAM"),
+  NPC_B_VOICE: z.string().default("ErXwobaYiN019PkySvjV"),
+
+  LLM_PROVIDER: z.enum(["scripted-poc", "openai", "anthropic"]).default("scripted-poc"),
+  LLM_MODEL: z.string().default("gpt-4o-mini"),
+  OPENAI_API_KEY: z.string().default(""),
+  ANTHROPIC_API_KEY: z.string().default(""),
+
+  AI_LEG_STAGGER_MS: z.coerce.number().int().min(0).default(1100),
+  MAX_CONCURRENT_SESSIONS: z.coerce.number().int().positive().default(10),
+  MAX_CALL_DURATION_SECONDS: z.coerce.number().int().positive().default(360),
+  DAILY_SPEND_CAP_USD: z.coerce.number().positive().default(25),
+  ESTIMATED_COST_PER_MIN_PSTN_USD: z.coerce.number().positive().default(0.1589),
+  ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.1544),
+
+  MAX_HOLD_TURNS: z.coerce.number().int().min(1).max(10).default(5),
+  HOLD_SAFETY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
+  INTER_NPC_PAUSE_MS: z.coerce.number().int().min(0).default(700),
+  SPEAKER_FALLBACK_TIMEOUT_MS: z.coerce.number().int().min(500).default(8000)
+});
+
+export type AppConfig = z.infer<typeof envSchema>;
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  return envSchema.parse(env);
+}
+
+export function hasTwilioCoreCredentials(config: AppConfig): boolean {
+  return Boolean(
+    config.TWILIO_ACCOUNT_SID &&
+      config.TWILIO_AUTH_TOKEN &&
+      config.TWILIO_TWIML_APP_SID &&
+      config.TWILIO_PHONE_NUMBER
+  );
+}
+
+export function hasTwilioWebRtcCredentials(config: AppConfig): boolean {
+  return Boolean(
+    config.TWILIO_ACCOUNT_SID &&
+      config.TWILIO_API_KEY &&
+      config.TWILIO_API_SECRET &&
+      config.TWILIO_TWIML_APP_SID
+  );
+}
+
+export function toWebSocketBaseUrl(publicBaseUrl: string): string {
+  const normalized = publicBaseUrl.replace(/\/+$/, "");
+  if (normalized.startsWith("https://")) {
+    return `wss://${normalized.slice("https://".length)}`;
+  }
+  if (normalized.startsWith("http://")) {
+    return `ws://${normalized.slice("http://".length)}`;
+  }
+  return normalized;
+}
