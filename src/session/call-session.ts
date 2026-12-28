@@ -152,6 +152,7 @@ export class CallSession {
     this.game = options.game;
     this.writer = options.writer;
     this.reader = options.reader;
+    this.game.factsFromReader = this.reader !== undefined;
     this.voices = options.voices;
     this.telemetry = options.telemetry;
     this.send = options.send;

@@ -11,6 +11,7 @@ let failures = 0;
 
 async function found(pair: readonly [string, string], withReader: boolean): Promise<boolean> {
   const game = new Game(1, 0);
+  game.factsFromReader = withReader;
   for (const text of pair) {
     game.onPlayer(text, 0);
     if (!withReader) continue;

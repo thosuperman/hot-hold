@@ -19,7 +19,7 @@ export interface Contradiction {
 }
 
 /** Subjects with a value that can be compared. Free text is recorded but never judged. */
-const COMPARABLE: ReadonlySet<Topic> = new Set<Topic>([
+export const COMPARABLE: ReadonlySet<Topic> = new Set<Topic>([
   "weekends",
   "experience",
   "other_offers",

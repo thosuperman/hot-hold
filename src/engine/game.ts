@@ -1,6 +1,6 @@
 import { interpretPlayer, NO, YES } from "./interpreter.js";
 import type { Fact } from "../dialogue/reader.js";
-import { Ledger, type Contradiction } from "./ledger.js";
+import { COMPARABLE, Ledger, type Contradiction } from "./ledger.js";
 import { createCase, spokenHundreds, type CaseFile, type Secret } from "./scenario.js";
 import {
   NPC_IDS,
@@ -120,6 +120,8 @@ export class Game {
   private readonly probes = new Map<string, number>();
   private readonly calledOut = new Set<string>();
   private readonly late: Contradiction[] = [];
+  /** Set when a reader supplies the caller's facts. The word rules then stop judging them. */
+  factsFromReader = false;
 
   private holdCount = 0;
   private holdBeat = 0;
@@ -904,16 +906,11 @@ export class Game {
   }
 
   /**
-   * Adds facts found by the slower reader. The word rules win where both read the
-   * same subject. Returns true if the caller has now contradicted themselves.
+   * Adds facts found by the reader. Returns true if the caller has now contradicted themselves.
    */
   addFacts(facts: readonly Fact[], turn: number, nowMs = Date.now()): boolean {
     if (turn !== this.turn || this.phase === "ended") return false;
     for (const f of facts) {
-      const known = this.ledger
-        .all()
-        .some((s) => s.speaker === "player" && s.turn === turn && s.topic === f.topic && s.value !== null);
-      if (known) continue;
       const { contradiction } = this.ledger.add(
         {
           speaker: "player",
@@ -1095,7 +1092,7 @@ export class Game {
           heardBy: EVERYONE,
           kind,
           topic: a.topic,
-          value: a.value,
+          value: this.factsFromReader && COMPARABLE.has(a.topic) ? null : a.value,
           condition: a.condition,
           status: "stated",
           quote: a.quote,

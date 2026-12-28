@@ -9,32 +9,26 @@ const fact = (over: Partial<Fact> & Pick<Fact, "topic" | "value" | "quote">): Fa
   ...over
 });
 
-const json = (...facts: object[]) => JSON.stringify({ facts });
-const base = { conditional: false, revision: false };
-
 describe("facts from the reader", () => {
-  it("accepts a plain fact with a real quote", () => {
-    const said = "Well, I've been coding for about twelve years.";
-    expect(parseFacts(json({ topic: "experience", value: "12", quote: "coding for about twelve years", ...base }), said)).toEqual([
-      fact({ topic: "experience", value: 12, quote: "coding for about twelve years" })
+  const said = " I've been coding for about twelve years. ";
+
+  it("accepts well-formed lines and keeps the caller's exact words", () => {
+    expect(parseFacts("experience 12 plain\nweekends: no, if", said)).toEqual([
+      fact({ topic: "experience", value: 12, quote: said.trim() }),
+      fact({ topic: "weekends", value: false, quote: said.trim(), conditional: true })
     ]);
+    expect(parseFacts("Other_offers no changed", said)[0]!.revision).toBe(true);
   });
 
-  it.each([
-    ["an invented quote", { topic: "weekends", value: "yes", quote: "I love weekends", ...base }],
-    ["part of a word", { topic: "weekends", value: "yes", quote: "ello", ...base }],
-    ["an unknown subject", { topic: "salary", value: "200", quote: "Hello", ...base }],
-    ["a bad value", { topic: "weekends", value: "maybe", quote: "Hello", ...base }],
-    ["an empty quote", { topic: "weekends", value: "yes", quote: "", ...base }]
-  ])("drops %s", (_label, f) => expect(parseFacts(json(f), "Hello there.")).toEqual([]));
-
-  it("survives broken output", () => {
-    for (const s of ["", "null", "{}", "[1]", '{"facts":[null]}', '{"facts":']) expect(parseFacts(s, "Hello.")).toEqual([]);
-  });
+  it.each(["", "none", "salary 200 plain", "weekends maybe plain", "experience 1200 plain", "start_date soon plain", "weekends yes", "They said weekends yes plain"])(
+    "ignores %j",
+    (output) => expect(parseFacts(output, said)).toEqual([])
+  );
 });
 
 describe("facts in the game", () => {
   const read = (game: Game, text: string, f: Fact) => {
+    game.factsFromReader = true;
     game.onPlayer(text, 0);
     return game.addFacts([f], game.currentTurn(), 0);
   };
@@ -71,6 +65,14 @@ describe("facts in the game", () => {
     const g = new Game(1, 0);
     read(g, a, fact({ topic: "weekends", value: true, quote: a }));
     expect(read(g, b, fact({ topic: "weekends", value: false, quote: b, [flag]: true }))).toBe(false);
+  });
+
+  it("replaces the word rules as judge of the caller's facts", () => {
+    const g = new Game(1, 0);
+    g.factsFromReader = true;
+    g.onPlayer("I love working weekends.", 0);
+    g.onPlayer("I'd rather not talk about weekends all day.", 0);
+    expect(g.ledger.allContradictions()).toEqual([]);
   });
 
   it("never changes the offer", () => {

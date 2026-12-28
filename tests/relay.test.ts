@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { loadConfig } from "../src/config.js";
+import type { FactReader } from "../src/dialogue/reader.js";
 import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
 import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
 import type { Timings } from "../src/session/call-session.js";
@@ -11,8 +12,10 @@ import { FakeRelay, type FakeRelayOptions } from "../src/tools/fake-relay.js";
 class SpyWriter implements LineWriter {
   readonly name = "spy";
   readonly requests: LineRequest[] = [];
+  delayMs = 0;
   async *write(request: LineRequest) {
     this.requests.push(request);
+    if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
     yield request.beat.fallback;
   }
 }
@@ -31,7 +34,7 @@ afterEach(async () => {
   server = null;
 });
 
-async function start(options: { timings?: Partial<Timings>; env?: Record<string, string>; seed?: number } = {}) {
+async function start(options: { timings?: Partial<Timings>; env?: Record<string, string>; seed?: number; reader?: FactReader } = {}) {
   const writer = new SpyWriter();
   const config = loadConfig({
     NODE_ENV: "test",
@@ -41,7 +44,7 @@ async function start(options: { timings?: Partial<Timings>; env?: Record<string,
   });
   server = createHotHoldServer({
     config,
-    relay: { writer, timings: { ...FAST, ...options.timings }, seed: () => options.seed ?? 1 }
+    relay: { writer, ...(options.reader ? { reader: options.reader } : {}), timings: { ...FAST, ...options.timings }, seed: () => options.seed ?? 1 }
   });
   await new Promise<void>((r) => server!.httpServer.listen(0, "127.0.0.1", r));
   config.PUBLIC_BASE_URL = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`;
@@ -353,5 +356,54 @@ describe("connection safety", () => {
     await a!.until(() => writer.requests.some((q) => q.prompt.includes("Only caller A")));
     expect(JSON.stringify(game(b!).heardBy("victoria"))).not.toContain("Only caller A");
     expect(quiet(b!)()).toBe(true);
+  });
+});
+
+describe("facts read while the reply is written", () => {
+  /** Hears "mornings" as willing to work weekends and "goats" as not. */
+  const reader = (delayMs: number): FactReader => ({
+    async read(text) {
+      await new Promise((r) => setTimeout(r, delayMs));
+      if (text.includes("broken")) throw new Error("no answer");
+      const value = text.includes("mornings") ? true : text.includes("goats") ? false : null;
+      return value === null ? [] : [{ topic: "weekends", value, quote: text, conditional: false, revision: false }];
+    }
+  });
+
+  async function talk(readMs: number, writeMs: number, lines: string[]) {
+    const { dial, writer } = await start({ reader: reader(readMs) });
+    const r = await dial();
+    await pastIntro(r);
+    writer.delayMs = writeMs;
+    const kinds: string[] = [];
+    for (const text of lines) {
+      const before = r.lines.length;
+      r.say(text);
+      await r.until(() => r.lines.length > before && !r.speaking(), `a reply to ${text}`);
+      const spoken = r.lines.slice(before);
+      expect(spoken).toHaveLength(1);
+      kinds.push(writer.requests.find((q) => q.beat.fallback === spoken[0]!.text)!.beat.kind);
+    }
+    r.hangUp();
+    await r.until(() => server!.relay.activeCount() === 0);
+    return { kinds, counters: server!.relay.lastReport()!.counters };
+  }
+
+  it("turns the reply into the accusation if the reader is first", async () => {
+    const { kinds, counters } = await talk(5, 80, ["I am fresh in the mornings.", "I keep goats.", "I like soup."]);
+    expect(kinds).toEqual(["interview", "call_out", "interview"]);
+    expect(counters.repliesReplaced).toBe(1);
+  });
+
+  it("raises it on the next turn if the reply is first", async () => {
+    const { kinds, counters } = await talk(15, 0, ["I am fresh in the mornings.", "I keep goats.", "I like soup.", "I like tea."]);
+    expect(kinds).toEqual(["interview", "interview", "call_out", "interview"]);
+    expect(counters.repliesReplaced).toBeUndefined();
+  });
+
+  it("carries on if the reader fails", async () => {
+    const { kinds, counters } = await talk(5, 0, ["This is broken.", "I like soup."]);
+    expect(kinds).toEqual(["interview", "interview"]);
+    expect(counters.factReadFailures).toBe(1);
   });
 });
