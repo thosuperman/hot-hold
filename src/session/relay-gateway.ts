@@ -218,6 +218,15 @@ export function createRelayGateway(deps: {
         telemetry.count("badMessages");
         return;
       }
+      if (config.LOG_TRANSCRIPTS) {
+        // Shape of each event, for test calls. The caller's words are left out.
+        const m = parsed.data;
+        logger.info("relay event", {
+          type: m.type,
+          ...(m.type === "info" ? { name: m.name, value: m.name === "tokensPlayed" ? String(m.value).length : m.value } : {}),
+          ...(m.type === "dtmf" ? { digit: m.digit } : {})
+        });
+      }
       if (parsed.data.type === "error") {
         logger.error("ConversationRelay reported an error", { description: parsed.data.description });
       }
