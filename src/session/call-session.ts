@@ -196,7 +196,8 @@ export class CallSession {
   onVoice(): void {
     const s = this.speech;
     if (this.closed || !this.silenceUrl || this.emptyCuts >= MAX_EMPTY_CUTS) return;
-    if (!s?.beat || s.locked || s.audioStartedAt === null || this.game.getPhase() !== "public") return;
+    // Counts from the moment the text is sent: Twilio reports the start of a line late, or not at all.
+    if (!s?.beat || s.locked || s.firstSentAt === null || this.game.getPhase() !== "public") return;
     this.telemetry.count("voiceCuts");
     const { beat, voice } = s;
     const rest = unheardSentences(s.raw, s.played);
@@ -311,7 +312,7 @@ export class CallSession {
         this.holdSpeechPending = false;
         if (this.speech?.audioStartedAt) this.bargeAt = Date.now();
       }
-    } else if (name === "tokensPlayed" && this.speech && typeof value === "string") {
+    } else if (name === "tokensPlayed" && this.speech && typeof value === "string" && value !== this.silenceUrl) {
       // Reports for the previous line can arrive after the next one was sent.
       const s = this.speech;
       const expected = s.raw.slice(s.played.length).trimStart();
