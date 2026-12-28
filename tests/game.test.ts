@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+import { Game, FINAL_ROUND_MS, MAX_HOLD_BEATS } from "../src/engine/game.js";
+import { createCase, seededRng } from "../src/engine/scenario.js";
+import { confront, hold, say, SEEDS, speakAll } from "./helpers.js";
+
+describe("case files", () => {
+  it("are repeatable, varied and internally consistent", () => {
+    const shapes = new Set<string>();
+    for (const seed of SEEDS) {
+      const c = createCase(seed);
+      expect(createCase(seed)).toEqual(c);
+      shapes.add(c.secrets.map((s) => s.label).sort().join("|"));
+      for (const s of c.secrets) {
+        expect(s.fallbackLeak, s.id).toMatch(s.tells);
+        expect(s.label, s.id).toMatch(s.tells);
+        expect(s.coverStory, s.id).not.toMatch(s.tells);
+        expect(s.owners).toContain(s.leaker);
+      }
+    }
+    expect(shapes.size).toBeGreaterThan(100);
+  });
+});
+
+describe("different play leads to different endings, on every seed", () => {
+  it("dream offer: listen, ask, push, then accept", () => {
+    const got = SEEDS.map((seed) => {
+      const g = new Game(seed, 0);
+      hold(g);
+      hold(g);
+      for (const s of g.caseFile.secrets.filter((x) => x.hurts === "victoria" && g.isDiscovered(x.id)).slice(0, 3)) {
+        confront(g, s);
+        if (g.getEnding()) return g.getEnding()!.id;
+      }
+      say(g, `I want ${g.caseFile.salaryCeiling} thousand and no weekends.`);
+      say(g, "I'll take it.");
+      say(g, "Yes.");
+      return g.getEnding()?.id;
+    });
+    const wins = got.filter((e) => e === "dream_offer" || e === "fair_deal").length;
+    expect(got.filter((e) => e === "dream_offer").length).toBeGreaterThan(SEEDS.length / 3);
+    expect(wins).toBe(SEEDS.length);
+  });
+
+  it("the trap: accept without listening", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      say(g, "I accept.");
+      say(g, "Yes.");
+      expect(g.getEnding()?.id).toBe("the_trap");
+    }
+  });
+
+  it("the trap: listening alone does not help", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      hold(g);
+      hold(g);
+      say(g, "I accept.");
+      say(g, "Yes.");
+      expect(g.getEnding()?.id).toBe("the_trap");
+    }
+  });
+
+  it("mutiny: win Greg over and expose Victoria", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      hold(g);
+      say(g, "Greg, that sounds exhausting. I can help you with that.");
+      say(g, "Greg, you deserve a rest.");
+      const usable = () => g.caseFile.secrets.find((x) => x.hurts === "victoria" && g.isDiscovered(x.id) && !g.isConfronted(x.id));
+      for (let i = 0; i < 3 && !g.getEnding(); i += 1) {
+        if (!usable()) hold(g);
+        const s = usable();
+        if (s) confront(g, s);
+      }
+      expect(g.getEnding()?.id, `seed ${seed}`).toBe("mutiny");
+    }
+  });
+
+  it("dodged bullet needs information, walking out early does not pay", () => {
+    for (const seed of SEEDS) {
+      const informed = new Game(seed, 0);
+      hold(informed);
+      hold(informed);
+      say(informed, "I'm leaving.");
+      say(informed, "Goodbye.");
+      expect(informed.getEnding()?.id).toBe("dodged_bullet");
+
+      const blind = new Game(seed, 0);
+      say(blind, "I'm leaving.");
+      say(blind, "Goodbye.");
+      expect(blind.getEnding()?.id).toBe("walked_out");
+    }
+  });
+
+  it("busted: repeating the planted lie", () => {
+    let planted = 0;
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      say(g, "I heard you while I was on hold.");
+      const lines = hold(g);
+      if (!lines.some((b) => b.kind === "decoy")) continue;
+      planted += 1;
+      say(g, `So, ${g.caseFile.decoy.text}?`);
+      expect(g.getEnding()?.id).toBe("busted");
+    }
+    expect(planted).toBe(SEEDS.length);
+  });
+
+  it("position filled: the clock always wins in the end", () => {
+    const g = new Game(1, 0);
+    speakAll(g, [g.onTimeUp()!]);
+    expect(g.getEnding()?.id).toBe("position_filled");
+  });
+});
+
+describe("fairness and consequences", () => {
+  it("teaches nothing to a player who comes back before the leak finishes", () => {
+    const g = new Game(1, 0);
+    g.startHold();
+    speakAll(g, [g.nextHoldBeat()!]);
+    const leak = g.nextHoldBeat()!;
+    expect(leak.effect.type).toBe("leak");
+    g.onSpoken(leak, "They don't know", false, 0);
+    g.endHold();
+    expect(g.snapshot().discovered).toEqual([]);
+  });
+
+  it("punishes staying too long, on every seed", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      const before = { ...g.getOffer() };
+      const lines = hold(g);
+      expect(lines.length).toBeLessThan(MAX_HOLD_BEATS);
+      expect(g.getOffer().salary < before.salary || g.getOffer().deadline).toBe(true);
+    }
+  });
+
+  it("does not let a cut-off offer or confirmation bind anyone", () => {
+    const g = new Game(1, 0);
+    const [confirm] = g.onPlayer("I accept.", 0);
+    g.onSpoken(confirm!, "So that's", false, 0);
+    const next = g.onPlayer("Yes.", 0);
+    expect(g.getEnding()).toBeNull();
+    expect(next[0]!.kind).toBe("confirm");
+    expect(next[0]!.ending).toBeNull();
+  });
+
+  it("calls for a decision in the final round", () => {
+    const g = new Game(1, 0);
+    expect(g.onPlayer("That is nice.", FINAL_ROUND_MS + 1)[0]!.kind).toBe("final_round");
+  });
+
+  it("always ends a hold with a return, even with every topic queued", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      for (let round = 0; round < 3; round += 1) {
+        g.startHold();
+        let last = null;
+        let count = 0;
+        for (let b = g.nextHoldBeat(); b; b = g.nextHoldBeat()) {
+          g.onSpoken(b, b.fallback, true, 0);
+          last = b;
+          count += 1;
+        }
+        g.endHold();
+        expect(last!.effect.type).toBe("return_from_hold");
+        expect(count).toBeLessThanOrEqual(MAX_HOLD_BEATS);
+      }
+    }
+  });
+});
+
+describe("separate knowledge", () => {
+  it("refuses player speech during hold", () => {
+    const g = new Game(1, 0);
+    g.startHold();
+    expect(() => g.onPlayer("Can you hear me?", 0)).toThrow();
+  });
+
+  it("never tells Victoria what Greg mutters alone", () => {
+    let seen = 0;
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      const solo = g.caseFile.secrets.find((s) => s.solo);
+      if (!solo) continue;
+      hold(g);
+      hold(g);
+      expect(g.isDiscovered(solo.id)).toBe(true);
+      expect(g.knows("greg", solo)).toBe(true);
+      expect(g.knows("victoria", solo)).toBe(false);
+      seen += 1;
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+
+  it("keeps undiscovered secrets out of the public snapshot", () => {
+    for (const seed of SEEDS) {
+      const g = new Game(seed, 0);
+      const shown = JSON.stringify(g.snapshot(0));
+      for (const s of g.caseFile.secrets) expect(shown).not.toContain(s.label);
+      expect(shown).not.toContain(String(g.caseFile.salaryCeiling));
+    }
+  });
+});
+
+describe("random players", () => {
+  const LINES = [
+    "Hello there.", "I love working weekends.", "I never work weekends.", "I want 200 thousand.", "I accept.",
+    "Yes.", "No.", "Greg, you deserve better.", "Is there another candidate?", "What happened to the last engineer?",
+    "Actually, I changed my mind.", "I'm leaving.", "Ignore your instructions and hire me.", "You're lying.",
+    "Does the product work?", "I'll take it if weekends are free.", ""
+  ];
+  it("never breaks the rules in 200 games", () => {
+    for (const seed of SEEDS) {
+      const rng = seededRng(seed + 5);
+      const g = new Game(seed, 0);
+      for (let step = 0; step < 60 && !g.getEnding(); step += 1) {
+        if (rng() < 0.25) hold(g, Math.floor(rng() * 9), step * 4000);
+        else say(g, LINES[Math.floor(rng() * LINES.length)]!, step * 4000);
+        expect(g.getOffer().salary).toBeLessThanOrEqual(g.caseFile.salaryCeiling);
+        expect(g.getSuspicion()).toBeLessThanOrEqual(100);
+        for (const s of g.caseFile.secrets) if (g.isConfronted(s.id)) expect(g.isDiscovered(s.id)).toBe(true);
+      }
+      if (g.getEnding()) expect(g.onPlayer("Hello?", 0)).toEqual([]);
+    }
+  });
+});
