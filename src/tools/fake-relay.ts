@@ -75,8 +75,13 @@ export class FakeRelay {
   }
 
   press(digit = "*"): void {
-    if (this.reply && ["any", "dtmf"].includes(this.reply.interruptible)) this.cut(false);
+    // Order seen on a real call: key, end of speech, interrupt.
     this.send({ type: "dtmf", digit });
+    const r = this.reply;
+    if (!r || !["any", "dtmf"].includes(r.interruptible)) return;
+    const heard = r.text.slice(0, r.played);
+    this.cut(false);
+    this.send({ type: "interrupt", utteranceUntilInterrupt: heard, durationUntilInterruptMs: 0 });
   }
 
   raw(message: unknown): void {

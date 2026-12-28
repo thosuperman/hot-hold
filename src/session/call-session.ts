@@ -110,6 +110,7 @@ export class CallSession {
   private silences = 0;
 
   private callerSpeaking = false;
+  private speakerEventsSeen = false;
   /** Caller speech that began in hold and whose transcript has not arrived yet. */
   private holdSpeechPending = false;
   private dropUntil = 0;
@@ -227,6 +228,10 @@ export class CallSession {
 
   private onInterrupt(heard: string | undefined): void {
     if (!this.speech || this.speech.locked) return;
+    // Twilio reports the interruption after the key press that caused it. By then
+    // the next line is already being written, and it must not be stopped.
+    if (Date.now() - this.lastKeyAt < 500) return;
+    if (this.speakerEventsSeen && this.speech.audioStartedAt === null) return;
     this.takeFloor(heard);
     this.armSilence();
   }
@@ -234,6 +239,7 @@ export class CallSession {
   private onInfo(name: string, value: unknown): void {
     const on = value === "on" || value === true;
     if (name === "agentSpeaking") {
+      this.speakerEventsSeen = true;
       if (on) this.onAudioStart();
       else this.onAudioEnd();
     } else if (name === "clientSpeaking") {

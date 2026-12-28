@@ -162,6 +162,16 @@ describe("simulated call", () => {
     expect(game(r).snapshot().discovered).toEqual([]);
   });
 
+  it("keeps talking when the interrupt message arrives after the key", async () => {
+    const { dial, game } = await start();
+    const r = await dial({ msPerChar: 2 });
+    await r.until(() => r.speaking());
+    r.press();
+    await r.until(() => r.lines.some((l) => l.voice === "victoria" && l.text.includes("Welcome")), "the opening");
+    r.press();
+    await r.until(() => game(r).snapshot().discovered.length > 0, "the private talk");
+  });
+
   it("reacts in private to something unexpected the player said", async () => {
     const { dial, game } = await start();
     const r = await dial();
