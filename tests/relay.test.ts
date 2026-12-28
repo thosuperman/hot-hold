@@ -287,17 +287,17 @@ describe("speech setups", () => {
     const res = await fetch(`${s.config.PUBLIC_BASE_URL}/webhooks/voice`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ CallSid: "CAsetup", From: from, stt: "flux" })
+      body: new URLSearchParams({ CallSid: "CAsetup", From: from, stt: "google" })
     });
     return res.text();
   };
 
   it("can be chosen by the test page only", async () => {
-    expect(await callFrom("client:tester", "a-long-test-code")).toContain('speechModel="flux"');
+    expect(await callFrom("client:tester", "a-long-test-code")).toContain('transcriptionProvider="google"');
     await server!.close();
-    expect(await callFrom("+15550001111", "a-long-test-code")).not.toContain("flux");
+    expect(await callFrom("+15550001111", "a-long-test-code")).not.toContain("google");
     await server!.close();
-    expect(await callFrom("client:tester", "")).not.toContain("flux");
+    expect(await callFrom("client:tester", "")).not.toContain("google");
   });
 });
 

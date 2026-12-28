@@ -259,7 +259,7 @@ export function createRelayGateway(deps: {
     });
     call.session = session;
     call.onVoice = () => {
-      if (config.LOG_TRANSCRIPTS) logger.info("relay event", { type: "voice" });
+      if (config.LOG_TRANSCRIPTS) logger.info("relay event", { call: call.sessionId, type: "voice" });
       session.onVoice();
     };
     call.finish = () => {
@@ -296,8 +296,9 @@ export function createRelayGateway(deps: {
         // Shape of each event, for test calls. The caller's words are left out.
         const m = parsed.data;
         logger.info("relay event", {
+          call: call.sessionId,
           type: m.type,
-          ...(m.type === "info" ? { name: m.name, value: m.name === "tokensPlayed" ? String(m.value).length : m.value } : {}),
+          ...(m.type === "info" ? { name: m.name, value: m.value } : {}),
           ...(m.type === "dtmf" ? { digit: m.digit } : {})
         });
       }

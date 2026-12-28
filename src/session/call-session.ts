@@ -140,6 +140,7 @@ export class CallSession {
   private keyAt: number | null = null;
   private promptAt: number | null = null;
   private quietFrom: number | null = null;
+  private cutAt: number | null = null;
   private bargeAt: number | null = null;
   private audioEndedAt: number | null = null;
 
@@ -200,7 +201,7 @@ export class CallSession {
     const { beat, voice } = s;
     const rest = unheardSentences(s.raw, s.played);
     const upcoming = this.upcoming;
-    this.bargeAt = Date.now();
+    this.bargeAt = this.cutAt = Date.now();
     if (!s.allSent) this.sendText("", true, voice, false, beat);
     this.takeFloor();
     this.send({ type: "play", source: this.silenceUrl, loop: 1, interruptible: true, preemptible: true });
@@ -314,7 +315,9 @@ export class CallSession {
       // Reports for the previous line can arrive after the next one was sent.
       const s = this.speech;
       const expected = s.raw.slice(s.played.length).trimStart();
-      const ours = value.trim().length > 0 && expected.startsWith(value.trim());
+      // Reports for a line we cut stop within 0.1 s, so later ones are for the new line.
+      const afterCut = this.cutAt !== null && s.firstSentAt !== null && Date.now() - this.cutAt > this.t.cutGraceMs;
+      const ours = value.trim().length > 0 && (expected.startsWith(value.trim()) || afterCut);
       if (s.audioStartedAt !== null || ours) s.played += value;
       // After we cut a line, Twilio may not report that the next one started.
       if (s.audioStartedAt === null && ours) this.onAudioStart();
