@@ -38,7 +38,7 @@ export interface Timings {
 
 export const DEFAULT_TIMINGS: Timings = {
   silenceMs: 8_000,
-  returnDelayMs: 1_000,
+  returnDelayMs: 600,
   firstSentenceTimeoutMs: 2_500,
   msPerChar: 70,
   endMarginMs: 2_500,
@@ -64,6 +64,8 @@ interface Speech {
   onTextSent: (() => void) | null;
   done: (completed: boolean) => void;
 }
+
+const MAX_PREPARED = 4;
 
 interface PreparedLine {
   key: string;
@@ -102,7 +104,8 @@ export class CallSession {
   private generation = 0;
   private speech: Speech | null = null;
   private currentVoice: VoiceId | null = null;
-  private prepared: PreparedLine | null = null;
+  /** Lines written ahead, by key. Oldest first. */
+  private readonly prepared = new Map<string, PreparedLine>();
 
   private silenceTimer: NodeJS.Timeout | null = null;
   private returnTimer: NodeJS.Timeout | null = null;
@@ -118,6 +121,7 @@ export class CallSession {
   private lastKeyAt = 0;
   private keyAt: number | null = null;
   private promptAt: number | null = null;
+  private quietFrom: number | null = null;
   private bargeAt: number | null = null;
   private audioEndedAt: number | null = null;
 
@@ -161,7 +165,7 @@ export class CallSession {
     this.closed = true;
     this.generation += 1;
     this.stopSpeech();
-    this.prepared?.abort.abort();
+    for (const p of this.prepared.values()) p.abort.abort();
     for (const timer of [this.silenceTimer, this.returnTimer, this.stopTimer]) if (timer) clearTimeout(timer);
   }
 
@@ -220,6 +224,7 @@ export class CallSession {
       return;
     }
 
+    this.quietFrom = this.speech?.audioStartedAt ? now : null;
     this.takeFloor();
     this.keyAt = now;
     if (this.game.getPhase() === "public") this.enterHold();
@@ -254,7 +259,10 @@ export class CallSession {
         if (this.speech?.audioStartedAt) this.bargeAt = Date.now();
       }
     } else if (name === "tokensPlayed" && this.speech && typeof value === "string") {
-      this.speech.played += value;
+      // Reports for the previous line can arrive after the next one was sent.
+      const s = this.speech;
+      const expected = s.sent.slice(s.played.length).trimStart();
+      if (s.audioStartedAt !== null || expected.startsWith(value.trim())) s.played += value;
     }
   }
 
@@ -263,7 +271,9 @@ export class CallSession {
     const s = this.speech;
     if (!s || s.firstSentAt === null) return;
     s.audioStartedAt ??= now;
-    if (this.keyAt !== null) this.telemetry.time("holdSwitchAudioMs", now - this.keyAt);
+    if (this.keyAt !== null) {
+      this.telemetry.time(s.beat?.visibility === "private" ? "holdEnterAudioMs" : "holdReturnAudioMs", now - this.keyAt);
+    }
     else if (this.promptAt !== null) this.telemetry.time("replyAudioMs", now - this.promptAt);
     else if (this.audioEndedAt !== null && s.beat?.visibility === "private") {
       this.telemetry.time("characterGapMs", now - this.audioEndedAt);
@@ -273,6 +283,10 @@ export class CallSession {
 
   private onAudioEnd(): void {
     const now = Date.now();
+    if (this.quietFrom !== null) {
+      this.telemetry.time("starToQuietMs", now - this.quietFrom);
+      this.quietFrom = null;
+    }
     if (this.bargeAt !== null) {
       this.telemetry.time("bargeInMs", now - this.bargeAt);
       this.bargeAt = null;
@@ -315,6 +329,7 @@ export class CallSession {
       session: { interruptible: "dtmf", reportInputDuringAgentSpeech: "dtmf" }
     });
     void this.run((gen) => this.runHold(gen));
+    this.prepare(this.game.onReturn());
   }
 
   private async runHold(gen: number): Promise<void> {
@@ -338,6 +353,8 @@ export class CallSession {
 
   private leaveHold(): void {
     this.returnToPublic();
+    const opener = this.game.previewHoldOpener();
+    if (opener) this.prepare(opener);
     this.returnTimer = setTimeout(() => {
       if (this.closed || this.callerSpeaking || this.speech || this.game.getPhase() !== "public") return;
       void this.run((gen) => this.speakBeats([this.game.onReturn()], gen));
@@ -515,7 +532,13 @@ export class CallSession {
   // -------------------------------------------------------------- lookahead
 
   private prepare(beat: Beat, speaking?: Beat, spokenText = ""): void {
-    this.prepared?.abort.abort();
+    const key = lineKey(beat);
+    if (this.prepared.has(key)) return;
+    if (this.prepared.size >= MAX_PREPARED) {
+      const oldest = this.prepared.values().next().value!;
+      this.prepared.delete(oldest.key);
+      oldest.abort.abort();
+    }
     const abort = new AbortController();
     const pending: HeardLine[] = speaking
       ? [
@@ -531,13 +554,13 @@ export class CallSession {
       : [];
     const text = collect(this.writer.write(buildRequest(this.game, beat, pending), abort.signal));
     text.catch(() => undefined);
-    this.prepared = { key: lineKey(beat), text, abort };
+    this.prepared.set(key, { key, text, abort });
   }
 
   private takePrepared(beat: Beat): AsyncIterable<string> | null {
-    const p = this.prepared;
-    if (!p || p.key !== lineKey(beat)) return null;
-    this.prepared = null;
+    const p = this.prepared.get(lineKey(beat));
+    if (!p) return null;
+    this.prepared.delete(p.key);
     return (async function* () {
       yield await p.text;
     })();

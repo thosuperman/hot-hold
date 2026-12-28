@@ -12,7 +12,9 @@ const runs = fs.existsSync(dir)
   : [];
 
 const LIMITS: Array<[Series, string, number]> = [
-  ["holdSwitchAudioMs", "Star to audio, p95", 1000],
+  ["starToQuietMs", "Star to silence, p95", 1000],
+  ["holdEnterAudioMs", "Star to private talk, p95", 1000],
+  ["holdReturnAudioMs", "Star to return greeting, p95", 1000],
   ["holdSwitchServerMs", "Star to first text (server), p95", 1000],
   ["characterGapMs", "Gap between characters, p95", 1500],
   ["bargeInMs", "Barge-in, p95", 700],

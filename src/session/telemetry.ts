@@ -10,8 +10,12 @@ export type RunSource = "live" | "simulated";
 export type Series =
   /** Star received to first text sent. Server side only. */
   | "holdSwitchServerMs"
-  /** Star received to Twilio reporting audio. */
-  | "holdSwitchAudioMs"
+  /** Star received to the first private line being heard. */
+  | "holdEnterAudioMs"
+  /** Star received to the greeting on return. Includes the deliberate pause that lets the player speak first. */
+  | "holdReturnAudioMs"
+  /** Star received to the current line going quiet. */
+  | "starToQuietMs"
   /** One character's audio ending to the other's starting. */
   | "characterGapMs"
   /** Final transcript to first text sent. */
