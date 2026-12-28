@@ -37,6 +37,8 @@ const envSchema = z.object({
   NPC_A_VOICE: z.string().default("21m00Tcm4TlvDq8ikWAM"),
   NPC_B_VOICE: z.string().default("ErXwobaYiN019PkySvjV"),
 
+  /** Listens to the caller's audio directly, to stop the characters sooner when the caller speaks. */
+  FAST_BARGE_IN: booleanString.default(false),
   VOICE_SWITCH: z.enum(["language", "config"]).default("language"),
   NARRATOR_VOICE: z.string().default("onwK4e9ZLuTAKqWW03F9"),
 

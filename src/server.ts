@@ -534,7 +534,7 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   httpServer.on("upgrade", (request, socket, head) => {
     const reqUrl = new URL(request.url ?? "/", "http://localhost");
     const pathname = reqUrl.pathname;
-    if (pathname.startsWith("/ws/relay/")) {
+    if (pathname.startsWith("/ws/relay/") || pathname.startsWith("/ws/audio/")) {
       relay.handleUpgrade(wss, request, socket, head);
       return;
     }

@@ -14,6 +14,7 @@ import { buildRejectTwiml } from "../telephony/twiml-builder.js";
 import { signWsToken, verifyWsToken } from "../telephony/webhook-security.js";
 import { CallSession, type Timings, type VoiceSettings } from "./call-session.js";
 import { ProbeSession } from "./probe-session.js";
+import { VoiceDetector } from "./voice-detector.js";
 import { inboundSchema } from "./protocol.js";
 import { RunTelemetry, saveReport, type RunReport } from "./telemetry.js";
 
@@ -24,6 +25,8 @@ interface ActiveCall {
   connected: boolean;
   /** A timing test call, without the game. */
   probe: boolean;
+  listening: boolean;
+  onVoice: (() => void) | null;
   session: CallSession | null;
   expiry: NodeJS.Timeout;
   finish: (() => void) | null;
@@ -122,7 +125,10 @@ export function createRelayGateway(deps: {
       guardrails.registerSession(sessionId, from.startsWith("client:") ? "webrtc" : "pstn");
       const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
       const token = signWsToken({ sessionId, role: "caller" }, config.WS_AUTH_SECRET, 120);
+      const listen = testing && params.ear ? params.ear === "1" : config.FAST_BARGE_IN;
+      const audioToken = signWsToken({ sessionId, role: "media_stream" }, config.WS_AUTH_SECRET, 120);
       const twiml = buildRelayTwiml({
+        ...(listen ? { audioUrl: `${toWebSocketBaseUrl(base)}/ws/audio/${audioToken}` } : {}),
         // The token is part of the path because not every client keeps query strings.
         wsUrl: `${toWebSocketBaseUrl(base)}/ws/relay/${token}`,
         endedUrl: `${base}/webhooks/relay-ended`,
@@ -135,6 +141,8 @@ export function createRelayGateway(deps: {
         callSid,
         twiml,
         connected: false,
+        listening: false,
+        onVoice: null,
         probe: testing && params.probe === "1",
         session: null,
         finish: null,
@@ -155,15 +163,22 @@ export function createRelayGateway(deps: {
         socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
         socket.destroy();
       };
-      const token = (request.url ?? "").split("/ws/relay/")[1]?.split("?")[0] ?? "";
+      const audio = (request.url ?? "").startsWith("/ws/audio/");
+      const token = (request.url ?? "").split("/")[3]?.split("?")[0] ?? "";
       const verified = verifyWsToken(token, config.WS_AUTH_SECRET);
       const call = [...calls.values()].find((c) => c.sessionId === verified?.sessionId);
-      if (!verified || verified.role !== "caller" || !call || call.connected) return refuse("401 Unauthorized");
+      const role = audio ? "media_stream" : "caller";
+      if (!verified || verified.role !== role || !call || (audio ? call.listening : call.connected)) return refuse("401 Unauthorized");
 
       const signed = signatureValid(request);
       if (config.VALIDATE_TWILIO_SIGNATURE && !signed) {
         logger.warn("Relay connection refused: bad Twilio signature. Check PUBLIC_BASE_URL and TWILIO_AUTH_TOKEN.");
         return refuse("403 Forbidden");
+      }
+      if (audio) {
+        call.listening = true;
+        wss.handleUpgrade(request, socket, head, (ws) => bindAudio(ws, call));
+        return;
       }
       call.connected = true;
       wss.handleUpgrade(request, socket, head, (ws) => bind(ws, call, signed));
@@ -178,8 +193,27 @@ export function createRelayGateway(deps: {
     }
   };
 
+  /** The caller's audio is checked for speech and then dropped. It is never stored. */
+  function bindAudio(ws: WebSocket, call: ActiveCall): void {
+    const detector = new VoiceDetector();
+    ws.on("message", (raw) => {
+      try {
+        const m = JSON.parse(raw.toString("utf8")) as { event?: string; media?: { payload?: string } };
+        if (m.event !== "media" || typeof m.media?.payload !== "string") return;
+        if (detector.push(Buffer.from(m.media.payload, "base64"))) call.onVoice?.();
+      } catch {
+        logger.warn("Unreadable audio message");
+      }
+    });
+    ws.on("error", (err) => logger.warn("Audio socket error", { error: err.message }));
+  }
+
   function bindProbe(ws: WebSocket, call: ActiveCall): void {
     const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)));
+    call.onVoice = () => {
+      logger.info("probe event", { call: call.sessionId, type: "voice" });
+      probe.onVoice();
+    };
     ws.on("message", (raw) => {
       try {
         const m = inboundSchema.parse(JSON.parse(raw.toString("utf8")));

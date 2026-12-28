@@ -6,12 +6,15 @@ import type { VoiceId } from "../engine/types.js";
 export function buildRelayTwiml(options: {
   wsUrl: string;
   endedUrl: string;
+  /** Sends a copy of the caller's audio here, to notice speech sooner. */
+  audioUrl?: string;
   sttProvider: string;
   /** Empty uses the provider's default model. */
   sttModel?: string;
   voices: VoiceSettings;
 }): string {
   const response = new twilio.twiml.VoiceResponse();
+  if (options.audioUrl) response.start().stream({ url: options.audioUrl, track: "inbound_track" });
   const connect = response.connect({ action: options.endedUrl, method: "POST" });
   const { voices } = options;
   // The SDK types lag behind the documented attributes, hence the plain record.

@@ -19,6 +19,11 @@ export class ProbeSession {
     if (message.type === "info" && message.name === "agentSpeaking" && message.value === "off") this.speakAfter(2_500);
   }
 
+  /** Our own detector heard the caller. A new message replaces the one being read. */
+  onVoice(): void {
+    this.send({ type: "text", token: " ", last: true, interruptible: "any", preemptible: true });
+  }
+
   close(): void {
     if (this.timer) clearTimeout(this.timer);
   }
