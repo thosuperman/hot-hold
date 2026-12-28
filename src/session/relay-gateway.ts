@@ -134,6 +134,7 @@ export function createRelayGateway(deps: {
         wsUrl: `${toWebSocketBaseUrl(base)}/ws/relay/${token}`,
         endedUrl: `${base}/webhooks/relay-ended`,
         sttProvider: speech?.provider ?? config.CONVERSATION_RELAY_STT_PROVIDER,
+        ...(speech?.endOfTurn ? { endOfTurn: speech.endOfTurn } : {}),
         sttModel: speech ? speech.model : config.CONVERSATION_RELAY_STT_MODEL,
         voices
       });
@@ -256,7 +257,10 @@ export function createRelayGateway(deps: {
       }
     });
     call.session = session;
-    call.onVoice = () => session.onVoice();
+    call.onVoice = () => {
+      if (config.LOG_TRANSCRIPTS) logger.info("relay event", { type: "voice" });
+      session.onVoice();
+    };
     call.finish = () => {
       call.finish = null;
       const { game } = session;

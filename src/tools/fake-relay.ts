@@ -34,6 +34,7 @@ export class FakeRelay {
   closed = false;
   private ws!: WebSocket;
   private reply: { voice: VoiceId; text: string; played: number; last: boolean; on: boolean; interruptible: string } | null = null;
+  private unreported = false;
   private timer: NodeJS.Timeout | null = null;
   private waiters: Array<() => void> = [];
 
@@ -122,7 +123,10 @@ export class FakeRelay {
       this.ended = true;
       this.ws.close();
     } else if (m.type === "play") {
+      // Seen on real calls: no "off" for the line that was cut, and no "on" for the next one.
+      if (this.reply) this.reply.on = false;
       this.cut(false);
+      this.unreported = true;
     } else if (m.type === "text") {
       if (!this.reply || this.reply.last) {
         if (this.reply) this.cut(false); // Preempted by a new reply.
@@ -146,7 +150,8 @@ export class FakeRelay {
     if (!r || (r.text.length === 0 && !r.last)) return;
     if (!r.on) {
       r.on = true;
-      this.info("agentSpeaking", "on");
+      if (!this.unreported) this.info("agentSpeaking", "on");
+      this.unreported = false;
     }
     const step = Math.max(1, Math.round(5 / (this.o.msPerChar ?? 0.5)));
     const next = Math.min(r.text.length, r.played + step);

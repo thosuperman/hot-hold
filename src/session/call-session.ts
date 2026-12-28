@@ -310,7 +310,13 @@ export class CallSession {
       // Reports for the previous line can arrive after the next one was sent.
       const s = this.speech;
       const expected = s.raw.slice(s.played.length).trimStart();
-      if (s.audioStartedAt !== null || expected.startsWith(value.trim())) s.played += value;
+      const ours = value.trim().length > 0 && expected.startsWith(value.trim());
+      if (s.audioStartedAt !== null || ours) s.played += value;
+      // After we cut a line, Twilio may not report that the next one started.
+      if (s.audioStartedAt === null && ours) this.onAudioStart();
+    } else if (name === "mediaPlaying" && on && this.bargeAt !== null) {
+      this.telemetry.time("bargeInMs", Date.now() - this.bargeAt);
+      this.bargeAt = null;
     }
   }
 

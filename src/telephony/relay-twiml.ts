@@ -11,6 +11,8 @@ export function buildRelayTwiml(options: {
   sttProvider: string;
   /** Empty uses the provider's default model. */
   sttModel?: string;
+  /** Flux only: how sure it must be that the caller has finished, 0.5 to 0.9. */
+  endOfTurn?: number;
   voices: VoiceSettings;
 }): string {
   const response = new twilio.twiml.VoiceResponse();
@@ -24,6 +26,7 @@ export function buildRelayTwiml(options: {
     transcriptionLanguage: "en-US",
     transcriptionProvider: options.sttProvider,
     ...(options.sttModel ? { speechModel: options.sttModel } : {}),
+    ...(options.endOfTurn ? { eotThreshold: options.endOfTurn } : {}),
     ttsProvider: voices.ttsProvider,
     voice: voices.voices.narrator,
     dtmfDetection: true,
