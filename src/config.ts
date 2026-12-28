@@ -62,7 +62,13 @@ const envSchema = z.object({
 export type AppConfig = z.infer<typeof envSchema>;
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
-  const config = envSchema.parse(env);
+  const config = envSchema.parse({
+    ...env,
+    ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY
+  });
+  if (config.LLM_PROVIDER === "anthropic" && config.NODE_ENV === "production" && !config.ANTHROPIC_API_KEY) {
+    throw new Error("LLM_PROVIDER=anthropic needs ANTHROPIC_API_KEY (or CLAUDE_API_KEY)");
+  }
   if (config.NODE_ENV === "production") {
     if (config.WS_AUTH_SECRET === DEFAULT_WS_SECRET) {
       throw new Error("Set WS_AUTH_SECRET to a random value in production");
