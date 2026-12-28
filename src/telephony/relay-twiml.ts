@@ -10,9 +10,9 @@ export function buildRelayTwiml(options: {
   audioUrl?: string;
   sttProvider: string;
   /** Empty uses the provider's default model. */
-  sttModel?: string;
+  sttModel?: string | undefined;
   /** Flux only: how sure it must be that the caller has finished, 0.5 to 0.9. */
-  endOfTurn?: number;
+  endOfTurn?: number | undefined;
   voices: VoiceSettings;
 }): string {
   const response = new twilio.twiml.VoiceResponse();

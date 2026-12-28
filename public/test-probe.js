@@ -47,3 +47,54 @@ window.runProbe = async (stt, { trials = 6, clip: name = "stop", stars = true, p
   call.disconnect(); device.destroy(); noise.stop();
   return out;
 };
+
+// A normal game call that a script can speak into. Used for repeatable checks.
+window.gameCall = async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ctx = (window.probeCtx ??= new AudioContext());
+  await ctx.resume();
+  const mic = ctx.createMediaStreamDestination();
+  const noise = ctx.createOscillator(), level = ctx.createGain();
+  level.gain.value = 0.0005; noise.frequency.value = 180; noise.connect(level).connect(mic); noise.start();
+  const clips = {};
+  for (const n of ["parrot", "elephant", "stop", "oncall", "demand", "accept", "yes", "weekends", "never", "pause"]) {
+    clips[n] = await ctx.decodeAudioData(await (await fetch(`/test/clips/${n}.m4a`)).arrayBuffer());
+  }
+  clips.cough = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);
+  clips.cough.getChannelData(0).forEach((_, i, a) => { a[i] = (Math.random() * 2 - 1) * 0.4 * Math.exp((-3 * i) / a.length); });
+  const res = await fetch("/api/test/token", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: location.hash.slice(1) })
+  });
+  const device = new Twilio.Device((await res.json()).token, { codecPreferences: ["opus", "pcmu"] });
+  const call = await device.connect({});
+  await call._mediaHandler?.setInputTracksFromStream?.(mic.stream);
+  await new Promise((r) => { call.on("accept", r); setTimeout(r, 8000); });
+  for (let i = 0; i < 50 && !call.getRemoteStream(); i++) await sleep(100);
+  const ear = ctx.createAnalyser(); ear.fftSize = 512;
+  ctx.createMediaStreamSource(call.getRemoteStream()).connect(ear);
+  const buf = new Float32Array(512);
+  const loud = () => { ear.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / 512) > 0.004; };
+  const say = (n) => new Promise((r) => { const s = ctx.createBufferSource(); s.buffer = clips[n]; s.connect(mic); s.onended = r; s.start(); });
+  const talking = async (max = 10000) => {
+    let n = 0;
+    for (const end = Date.now() + max; n < 14 && Date.now() < end; ) { n = loud() ? n + 1 : Math.max(0, n - 1); await sleep(25); }
+    return n >= 14;
+  };
+  const quiet = async (ms, max = 30000) => {
+    for (let end = Date.now() + max, since = Date.now(); Date.now() < end && Date.now() - since <= ms; await sleep(30)) if (loud()) since = Date.now();
+  };
+  // Speaks over the character. Returns how long the character kept talking.
+  const cutIn = async (n) => {
+    if (!(await talking())) return "silent";
+    await sleep(200);
+    const start = performance.now(); let last = start;
+    say(n);
+    while (performance.now() - start < 4000) {
+      if (loud()) last = performance.now();
+      else if (performance.now() - last > 400) return Math.round(last - start - 9);
+      await sleep(8);
+    }
+    return "none";
+  };
+  return { say, talking, quiet, cutIn, sleep, star: () => call.sendDigits("*"), end: () => { call.disconnect(); device.destroy(); noise.stop(); } };
+};

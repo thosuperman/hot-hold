@@ -32,7 +32,9 @@ const envSchema = z.object({
 
   CONVERSATION_RELAY_STT_PROVIDER: z.string().default("deepgram"),
   /** Empty uses the provider's default model. */
-  CONVERSATION_RELAY_STT_MODEL: z.string().default(""),
+  CONVERSATION_RELAY_STT_MODEL: z.string().default("flux"),
+  /** Flux only: how sure it must be that the caller has finished. Lower answers sooner. */
+  FLUX_END_OF_TURN: z.coerce.number().min(0.5).max(0.9).default(0.6),
   CONVERSATION_RELAY_TTS_PROVIDER: z.string().default("ElevenLabs"),
   NPC_A_VOICE: z.string().default("NbkKnEAZ7Bqw4EAkVEaz-v4-0.4_0.8"),
   NPC_B_VOICE: z.string().default("DYkrAHD8iwork3YSUBbs-v4-0.4_0.8"),

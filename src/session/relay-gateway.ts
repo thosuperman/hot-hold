@@ -126,6 +126,7 @@ export function createRelayGateway(deps: {
       guardrails.registerSession(sessionId, from.startsWith("client:") ? "webrtc" : "pstn");
       const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
       const token = signWsToken({ sessionId, role: "caller" }, config.WS_AUTH_SECRET, 120);
+      const sttModel = speech ? speech.model : config.CONVERSATION_RELAY_STT_MODEL;
       const listen = testing && params.ear ? params.ear === "1" : config.FAST_BARGE_IN;
       const audioToken = signWsToken({ sessionId, role: "media_stream" }, config.WS_AUTH_SECRET, 120);
       const twiml = buildRelayTwiml({
@@ -134,8 +135,8 @@ export function createRelayGateway(deps: {
         wsUrl: `${toWebSocketBaseUrl(base)}/ws/relay/${token}`,
         endedUrl: `${base}/webhooks/relay-ended`,
         sttProvider: speech?.provider ?? config.CONVERSATION_RELAY_STT_PROVIDER,
-        ...(speech?.endOfTurn ? { endOfTurn: speech.endOfTurn } : {}),
-        sttModel: speech ? speech.model : config.CONVERSATION_RELAY_STT_MODEL,
+        sttModel,
+        ...(sttModel === "flux" ? { endOfTurn: speech ? speech.endOfTurn : config.FLUX_END_OF_TURN } : {}),
         voices
       });
       const call: ActiveCall = {
