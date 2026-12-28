@@ -49,7 +49,7 @@ window.runProbe = async (stt, { trials = 6, clip: name = "stop", stars = true, p
 };
 
 // A normal game call that a script can speak into. Used for repeatable checks.
-window.gameCall = async () => {
+window.gameCall = async (names = ["parrot", "elephant", "stop", "oncall", "demand", "accept", "yes", "weekends", "never", "pause"]) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ctx = (window.probeCtx ??= new AudioContext());
   await ctx.resume();
@@ -57,7 +57,7 @@ window.gameCall = async () => {
   const noise = ctx.createOscillator(), level = ctx.createGain();
   level.gain.value = 0.0005; noise.frequency.value = 180; noise.connect(level).connect(mic); noise.start();
   const clips = {};
-  for (const n of ["parrot", "elephant", "stop", "oncall", "demand", "accept", "yes", "weekends", "never", "pause"]) {
+  for (const n of names) {
     clips[n] = await ctx.decodeAudioData(await (await fetch(`/test/clips/${n}.m4a`)).arrayBuffer());
   }
   clips.cough = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);
@@ -97,4 +97,16 @@ window.gameCall = async () => {
     return "none";
   };
   return { say, talking, quiet, cutIn, sleep, star: () => call.sendDigits("*"), end: () => { call.disconnect(); device.destroy(); noise.stop(); } };
+};
+
+// One exam call: a contradiction, a pair that only sounds like one, an odd remark, then a hold.
+window.examCall = async (i) => {
+  const at = (n) => `exam/${i}-${n}`;
+  const p = await gameCall(["lie1", "lie2", "fair1", "fair2", "odd", "hold"].map(at));
+  await p.sleep(2500); p.star(); await p.sleep(1500); await p.quiet(1200);
+  const order = i % 2 ? ["fair1", "lie1", "fair2", "lie2"] : ["lie1", "lie2", "fair1", "fair2"];
+  for (const n of [...order, "odd"]) { await p.say(at(n)); await p.talking(6000); await p.quiet(1300, 15000); }
+  p.star(); await p.sleep(3000);
+  await p.say(at("hold")); await p.sleep(3500); await p.say(at("hold")); await p.sleep(5000);
+  p.star(); await p.sleep(4000); p.end();
 };

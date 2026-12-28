@@ -267,7 +267,7 @@ export function createRelayGateway(deps: {
       const { game } = session;
       last = telemetry.report(
         game.getEnding()?.id ?? null,
-        config.LOG_TRANSCRIPTS ? { heardByVictoria: game.heardBy("victoria"), heardByGreg: game.heardBy("greg"), ledger: game.ledger.all() } : undefined
+        config.LOG_TRANSCRIPTS ? { heardByVictoria: game.heardBy("victoria"), heardByGreg: game.heardBy("greg"), ledger: game.ledger.all(), contradictions: game.ledger.allContradictions() } : undefined
       );
       if (config.NODE_ENV !== "test") {
         try {
