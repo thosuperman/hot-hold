@@ -693,7 +693,7 @@ export class Game {
     const moved = salary > this.offer.salary || weekendsFree !== this.offer.weekendsFree;
     if (moved) return [this.offerBeat(salary, weekendsFree)];
 
-    if (wantsWeekends) {
+    if (wantsWeekends && !this.offer.weekendsFree) {
       const secret = this.secret("weekends");
       return [this.dodge(secret)];
     }

@@ -146,6 +146,15 @@ describe("fairness and consequences", () => {
     expect(next[0]!.ending).toBeNull();
   });
 
+  it("answers the salary, not the weekends, once weekends are free", () => {
+    const g = new Game(1, 0);
+    hold(g);
+    confront(g, g.caseFile.secrets[0]!);
+    expect(g.getOffer().weekendsFree).toBe(true);
+    say(g, "I want 300 thousand and no weekends.");
+    expect(say(g, "I want 300 thousand and no weekends.")[0]!.kind).toBe("refuse");
+  });
+
   it("calls for a decision in the final round", () => {
     const g = new Game(1, 0);
     expect(g.onPlayer("That is nice.", FINAL_ROUND_MS + 1)[0]!.kind).toBe("final_round");
