@@ -1,13 +1,13 @@
 // Times how long the voice on a test call keeps talking after the caller cuts in.
 // Star presses go through the same network, so they show the delay that is not speech detection.
-window.runProbe = async (stt, { trials = 6, params = {} } = {}) => {
+window.runProbe = async (stt, { trials = 6, clip: name = "stop", stars = true, params = {} } = {}) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ctx = (window.probeCtx ??= new AudioContext());
   await ctx.resume();
   const mic = ctx.createMediaStreamDestination();
   const noise = ctx.createOscillator(), level = ctx.createGain();
   level.gain.value = 0.0005; noise.frequency.value = 180; noise.connect(level).connect(mic); noise.start();
-  const clip = await ctx.decodeAudioData(await (await fetch("/test/clips/stop.m4a")).arrayBuffer());
+  const clip = await ctx.decodeAudioData(await (await fetch(`/test/clips/${name}.m4a`)).arrayBuffer());
   const samples = clip.getChannelData(0);
   const leadMs = (samples.findIndex((v) => Math.abs(v) > 0.02) / clip.sampleRate) * 1000;
 
@@ -26,10 +26,10 @@ window.runProbe = async (stt, { trials = 6, params = {} } = {}) => {
   const buf = new Float32Array(512);
   const loud = () => { ear.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / 512) > 0.004; };
   const out = { stt, speech: [], star: [], errors };
-  for (let i = 0; i < trials * 2; i++) {
+  for (let i = 0; i < trials * (stars ? 2 : 1); i++) {
     let n = 0; const wait = performance.now();
     while (n < 40 && performance.now() - wait < 12000) { n = loud() ? n + 1 : Math.max(0, n - 1); await sleep(25); }
-    const star = i % 2 === 1, list = star ? out.star : out.speech;
+    const star = stars && i % 2 === 1, list = star ? out.star : out.speech;
     if (n < 40) { list.push("silent"); continue; }
     await sleep(300 + Math.random() * 500);
     const start = performance.now();

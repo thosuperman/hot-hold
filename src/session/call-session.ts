@@ -36,6 +36,8 @@ export interface Timings {
   cutGraceMs: number;
   /** After our detector cut a line, how long to wait for real speech before picking the line up again. */
   resumeAfterMs: number;
+  /** After the last word was reported as played, how long to wait for the end of speech. */
+  playedMarginMs: number;
 }
 
 export const DEFAULT_TIMINGS: Timings = {
@@ -47,7 +49,8 @@ export const DEFAULT_TIMINGS: Timings = {
   hardStopMs: HARD_STOP_MS,
   keyDebounceMs: 250,
   cutGraceMs: 300,
-  resumeAfterMs: 1_200
+  resumeAfterMs: 1_200,
+  playedMarginMs: 800
 };
 
 export const INTRO =
@@ -250,6 +253,7 @@ export class CallSession {
     this.takeFloor();
     this.silences = 0;
     this.promptAt = Date.now();
+    this.keyAt = null; // The reply answers the caller, not the key.
     const beats = this.game.onPlayer(text);
     void this.run((gen) => this.speakBeats(beats, gen));
     const opener = this.game.previewHoldOpener();
@@ -314,6 +318,11 @@ export class CallSession {
       if (s.audioStartedAt !== null || ours) s.played += value;
       // After we cut a line, Twilio may not report that the next one started.
       if (s.audioStartedAt === null && ours) this.onAudioStart();
+      if (s.allSent && s.played.trim().length >= s.raw.trim().length) {
+        // Every word was played. Do not wait long for an "off" that may never come.
+        if (s.timer) clearTimeout(s.timer);
+        s.timer = setTimeout(() => this.completeSpeech(s), this.t.playedMarginMs);
+      }
     } else if (name === "mediaPlaying" && on && this.bargeAt !== null) {
       this.telemetry.time("bargeInMs", Date.now() - this.bargeAt);
       this.bargeAt = null;

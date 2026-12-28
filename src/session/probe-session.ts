@@ -25,6 +25,7 @@ export class ProbeSession {
 
   /** Our own detector heard the caller. A new message replaces the one being read. */
   onVoice(): void {
+    this.speakAfter(5_000);
     if (this.cut === "play") this.send({ type: "play", source: this.silenceUrl, loop: 1, interruptible: true, preemptible: true });
     else this.send({ type: "text", token: ".", last: true, interruptible: "any", preemptible: true });
   }
