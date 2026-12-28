@@ -5,7 +5,7 @@ import type { AppConfig } from "../config.js";
 
 export interface WsTokenPayload {
   sessionId: string;
-  role: "npc_a" | "npc_b" | "media_stream";
+  role: "npc_a" | "npc_b" | "media_stream" | "caller";
   exp: number;
 }
 

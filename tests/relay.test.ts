@@ -1,0 +1,255 @@
+import { afterEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { loadConfig } from "../src/config.js";
+import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
+import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
+import type { Timings } from "../src/session/call-session.js";
+import { FakeRelay, type FakeRelayOptions } from "../src/tools/fake-relay.js";
+
+/** Simulated calls. These check our logic, not Twilio's audio. */
+
+class SpyWriter implements LineWriter {
+  readonly name = "spy";
+  readonly requests: LineRequest[] = [];
+  async *write(request: LineRequest) {
+    this.requests.push(request);
+    yield request.beat.fallback;
+  }
+}
+
+const FAST: Partial<Timings> = {
+  silenceMs: 60_000,
+  returnDelayMs: 15,
+  msPerChar: 1,
+  endMarginMs: 1_500,
+  keyDebounceMs: 0
+};
+
+let server: HotHoldServer | null = null;
+afterEach(async () => {
+  await server?.close();
+  server = null;
+});
+
+async function start(options: { timings?: Partial<Timings>; env?: Record<string, string>; seed?: number } = {}) {
+  const writer = new SpyWriter();
+  const config = loadConfig({
+    NODE_ENV: "test",
+    VALIDATE_TWILIO_SIGNATURE: "false",
+    WS_AUTH_SECRET: "relay-test-secret-1234",
+    ...options.env
+  });
+  server = createHotHoldServer({
+    config,
+    relay: { writer, timings: { ...FAST, ...options.timings }, seed: () => options.seed ?? 1 }
+  });
+  await new Promise<void>((r) => server!.httpServer.listen(0, "127.0.0.1", r));
+  config.PUBLIC_BASE_URL = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`;
+  const dial = async (o: Partial<FakeRelayOptions> = {}) => {
+    const relay = new FakeRelay({ baseUrl: config.PUBLIC_BASE_URL, ...o });
+    await relay.connect();
+    return relay;
+  };
+  return { writer, dial, config, game: (r: FakeRelay) => server!.relay.sessionFor(r.callSid)!.game };
+}
+
+const quiet = (r: FakeRelay) => () => !r.speaking();
+
+async function pastIntro(r: FakeRelay) {
+  await r.until(() => r.lines.length >= 2 && !r.speaking(), "the opening");
+}
+
+describe("simulated call", () => {
+  it("plays the introduction and opening in different voices", async () => {
+    const { dial } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    expect(r.lines.map((l) => l.voice)).toEqual(["narrator", "victoria"]);
+    expect(r.lines[0]!.text).toMatch(/fictional A\.I\./);
+  });
+
+  it("switches hold 30 times out of 30, with the right phase and voice each time", async () => {
+    const { dial, game } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    for (let i = 1; i <= 30; i += 1) {
+      const before = r.lines.length;
+      const sent = r.received.length;
+      r.press();
+      await r.until(() => (game(r).getPhase() === "hold") === (i % 2 === 1), `toggle ${i}`);
+      if (i % 2 === 1) await r.until(() => r.speaking() || r.lines.length > before, `private line ${i}`);
+      const texts = r.received.slice(sent).filter((m) => m.type === "text");
+      if (i % 2 === 1) for (const m of texts) expect(m).toMatchObject({ interruptible: "dtmf" });
+    }
+    r.hangUp();
+    await r.until(() => server!.relay.activeCount() === 0);
+    expect(server!.relay.lastReport()!.counters).toMatchObject({ holdEntries: 15, holdExits: 15 });
+  });
+
+  it("gives every line the voice of its speaker", async () => {
+    const { dial, writer, game } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    for (let i = 0; i < 3; i += 1) {
+      r.press();
+      await r.until(() => game(r).getPhase() === "hold", "hold to start");
+      await r.until(() => game(r).getPhase() === "public" && !r.speaking(), "hold to end");
+    }
+    const written = new Set(writer.requests.map((q) => `${q.beat.speaker}: ${q.beat.fallback}`));
+    const spoken = r.lines.slice(1);
+    expect(spoken.length).toBeGreaterThanOrEqual(15);
+    for (const l of spoken) expect(written).toContain(`${l.voice}: ${l.text}`);
+  });
+
+  it("never lets caller speech during hold reach a character", async () => {
+    const { dial, writer, game } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    r.press();
+    await r.until(() => game(r).getPhase() === "hold");
+    for (let i = 0; i < 5; i += 1) r.say(`SENTINEL ${i} I can hear everything you say`);
+    await r.until(() => game(r).getPhase() === "public" && !r.speaking(), "return");
+    r.say("Hello again.");
+    await r.until(() => writer.requests.some((q) => q.prompt.includes("Hello again")));
+    expect(writer.requests.some((q) => q.prompt.includes("SENTINEL"))).toBe(false);
+    expect(JSON.stringify(game(r).ledger.all())).not.toContain("SENTINEL");
+    r.hangUp();
+    await r.until(() => server!.relay.activeCount() === 0);
+    expect(server!.relay.lastReport()!.counters.promptsDroppedInHold).toBe(5);
+  });
+
+  it("drops hold speech whose transcript arrives after the return", async () => {
+    const { dial, writer, game } = await start({ timings: { returnDelayMs: 5_000 } });
+    const r = await dial();
+    await pastIntro(r);
+    r.press();
+    await r.until(() => game(r).getPhase() === "hold");
+    r.raw({ type: "info", name: "clientSpeaking", value: "on" });
+    r.raw({ type: "info", name: "clientSpeaking", value: "off" });
+    r.press();
+    r.raw({ type: "prompt", voicePrompt: "SENTINEL they are lying", last: true });
+    await r.until(() => game(r).getPhase() === "public");
+    r.say("I'm back.");
+    await r.until(() => writer.requests.some((q) => q.prompt.includes("I'm back")));
+    expect(writer.requests.some((q) => q.prompt.includes("SENTINEL"))).toBe(false);
+  });
+
+  it("stops a line at once when the player talks over it, and remembers only what was heard", async () => {
+    const { dial, game } = await start();
+    const r = await dial({ msPerChar: 5 });
+    await r.until(() => r.speaking());
+    r.press(); // Skip the introduction.
+    await r.until(() => r.lines.length === 1 && r.speaking());
+    await new Promise((res) => setTimeout(res, 60));
+    r.say("Wait, stop.");
+    await r.until(() => r.lines.some((l) => l.voice === "victoria" && l.cut));
+    await r.until(() => game(r).heardBy("victoria").some((l) => l.speaker === "player"));
+    const cut = game(r).heardBy("victoria").find((l) => l.cut)!;
+    expect(cut.text.length).toBeLessThan(50);
+  });
+
+  it("reacts in private to something unexpected the player said", async () => {
+    const { dial, writer } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    r.say("My parrot has a law degree.");
+    await r.until(() => writer.requests.some((q) => q.beat.visibility === "private"));
+    const q = writer.requests.find((x) => x.beat.visibility === "private")!;
+    expect(q.prompt).toContain("My parrot has a law degree");
+  });
+
+  it("finishes a whole game, reads the ending and hangs up", async () => {
+    const { dial, game } = await start();
+    const r = await dial();
+    await pastIntro(r);
+    r.say("I accept.");
+    await r.until(() => game(r).isAwaitingConfirmation(), "confirmation");
+    r.say("Yes.");
+    await r.until(() => r.ended, "the end");
+    expect(r.lines.at(-1)).toMatchObject({ voice: "narrator" });
+    expect(r.lines.at(-1)!.text).toMatch(/^The Trap/);
+    await r.until(() => server!.relay.activeCount() === 0);
+    expect(server!.relay.lastReport()).toMatchObject({ ending: "the_trap", source: "simulated" });
+  });
+
+  it("ends by itself when nobody speaks", async () => {
+    const { dial } = await start({ timings: { silenceMs: 40 } });
+    const r = await dial();
+    await r.until(() => r.ended, "the end");
+    expect(r.lines.length).toBeLessThan(10);
+  });
+
+  it("ends at the hard stop, even during hold", async () => {
+    const { dial } = await start({ timings: { hardStopMs: 400 } });
+    const r = await dial({ msPerChar: 4 });
+    await r.until(() => r.speaking());
+    r.press();
+    await r.until(() => r.speaking() && r.lines.length === 1);
+    r.press();
+    await r.until(() => r.ended, "the end");
+    expect(r.lines.at(-1)!.text).toMatch(/^Position Filled/);
+  });
+
+  it("still works when speaker events never arrive", async () => {
+    const { dial, game } = await start({ timings: { msPerChar: 1, endMarginMs: 30 } });
+    const r = await dial({ speakerEvents: false });
+    await pastIntro(r);
+    r.press();
+    await r.until(() => game(r).snapshot().discovered.length > 0, "a discovery");
+  });
+});
+
+describe("connection safety", () => {
+  it("answers a repeated webhook with the same instructions", async () => {
+    const { config } = await start();
+    const post = () =>
+      fetch(`${config.PUBLIC_BASE_URL}/webhooks/voice`, { method: "POST", body: new URLSearchParams({ CallSid: "CA1", From: "+15005550006" }) }).then((x) => x.text());
+    expect(await post()).toBe(await post());
+    expect(server!.relay.activeCount()).toBe(1);
+  });
+
+  it("refuses a missing, forged or reused token", async () => {
+    const { dial, config } = await start();
+    const twiml = await (await fetch(`${config.PUBLIC_BASE_URL}/webhooks/voice`, { method: "POST", body: new URLSearchParams({ CallSid: "CA9", From: "x" }) })).text();
+    const url = /url="([^"]+)"/.exec(twiml)![1]!;
+    const attempt = (u: string) =>
+      new Promise<string>((resolve) => {
+        const ws = new WebSocket(u);
+        ws.on("open", () => resolve("open"));
+        ws.on("error", () => resolve("refused"));
+      });
+    expect(await attempt(`${url}x`)).toBe("refused");
+    expect(await attempt(url)).toBe("open");
+    expect(await attempt(url)).toBe("refused");
+    void dial;
+  });
+
+  it("refuses unsigned connections when signature checks are on", async () => {
+    const { config } = await start({ env: { VALIDATE_TWILIO_SIGNATURE: "true", TWILIO_AUTH_TOKEN: "test-token" } });
+    const res = await fetch(`${config.PUBLIC_BASE_URL}/webhooks/voice`, { method: "POST", body: new URLSearchParams({ CallSid: "CA1" }) });
+    expect(res.status).toBe(403);
+  });
+
+  it("limits calls at once and calls per caller", async () => {
+    const { config } = await start({ env: { MAX_CONCURRENT_SESSIONS: "2", MAX_CALLS_PER_CALLER_PER_HOUR: "1" } });
+    const call = (sid: string, from: string) =>
+      fetch(`${config.PUBLIC_BASE_URL}/webhooks/voice`, { method: "POST", body: new URLSearchParams({ CallSid: sid, From: from }) }).then((x) => x.text());
+    expect(await call("CA1", "+15005550001")).toContain("ConversationRelay");
+    expect(await call("CA2", "+15005550001")).toContain("this hour");
+    expect(await call("CA3", "+15005550002")).toContain("ConversationRelay");
+    expect(await call("CA4", "+15005550003")).toContain("busy");
+  });
+
+  it("survives malformed messages and keeps two calls apart", async () => {
+    const { dial, writer, game } = await start();
+    const [a, b] = await Promise.all([dial({ from: "+15005550001" }), dial({ from: "+15005550002" })]);
+    await Promise.all([pastIntro(a!), pastIntro(b!)]);
+    a!.raw("not json");
+    a!.raw({ type: "prompt" });
+    a!.raw({ type: "something-new" });
+    a!.say("Only caller A said this.");
+    await a!.until(() => writer.requests.some((q) => q.prompt.includes("Only caller A")));
+    expect(JSON.stringify(game(b!).heardBy("victoria"))).not.toContain("Only caller A");
+    expect(quiet(b!)()).toBe(true);
+  });
+});

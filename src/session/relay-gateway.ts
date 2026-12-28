@@ -1,0 +1,229 @@
+import crypto from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import twilio from "twilio";
+import type { WebSocket, WebSocketServer } from "ws";
+import { toWebSocketBaseUrl, type AppConfig } from "../config.js";
+import { AnthropicWriter, ScriptedWriter, type LineWriter } from "../dialogue/writer.js";
+import { Game } from "../engine/game.js";
+import type { SessionGuardrails } from "../game/state-machine.js";
+import type { Logger } from "../observability/logger.js";
+import { buildRelayTwiml } from "../telephony/relay-twiml.js";
+import { buildRejectTwiml } from "../telephony/twiml-builder.js";
+import { signWsToken, verifyWsToken } from "../telephony/webhook-security.js";
+import { CallSession, type Timings, type VoiceSettings } from "./call-session.js";
+import { inboundSchema } from "./protocol.js";
+import { RunTelemetry, saveReport, type RunReport } from "./telemetry.js";
+
+interface ActiveCall {
+  sessionId: string;
+  callSid: string;
+  twiml: string;
+  connected: boolean;
+  session: CallSession | null;
+  expiry: NodeJS.Timeout;
+  finish: (() => void) | null;
+}
+
+export interface RelayGateway {
+  answerCall(params: Record<string, string>): string;
+  endCall(callSid: string): void;
+  handleUpgrade(wss: WebSocketServer, request: IncomingMessage, socket: Duplex, head: Buffer): void;
+  activeCount(): number;
+  /** The most recent finished run, for tests and tools. */
+  lastReport(): RunReport | null;
+  sessionFor(callSid: string): CallSession | null;
+  close(): void;
+}
+
+export function createWriter(config: AppConfig): LineWriter {
+  return config.LLM_PROVIDER === "anthropic"
+    ? new AnthropicWriter(config.LLM_MODEL, config.ANTHROPIC_API_KEY || undefined)
+    : new ScriptedWriter();
+}
+
+export function createRelayGateway(deps: {
+  config: AppConfig;
+  logger: Logger;
+  guardrails: SessionGuardrails;
+  writer?: LineWriter;
+  timings?: Partial<Timings>;
+  seed?: () => number;
+}): RelayGateway {
+  const { config, logger, guardrails } = deps;
+  const writer = deps.writer ?? createWriter(config);
+  const nextSeed = deps.seed ?? (() => crypto.randomInt(0, 2 ** 31));
+  const calls = new Map<string, ActiveCall>();
+  const recentCalls = new Map<string, number[]>();
+  let last: RunReport | null = null;
+
+  const voices: VoiceSettings = {
+    mode: config.VOICE_SWITCH,
+    ttsProvider: config.CONVERSATION_RELAY_TTS_PROVIDER,
+    voices: { narrator: config.NARRATOR_VOICE, victoria: config.NPC_A_VOICE, greg: config.NPC_B_VOICE }
+  };
+
+  /** Counts calls per caller without keeping the number itself. */
+  function overCallerLimit(from: string, nowMs: number): boolean {
+    for (const [k, times] of recentCalls) {
+      if (times.every((t) => nowMs - t > 3_600_000)) recentCalls.delete(k);
+    }
+    if (!from) return false;
+    const key = crypto.createHmac("sha256", config.WS_AUTH_SECRET).update(from).digest("base64url");
+    const times = (recentCalls.get(key) ?? []).filter((t) => nowMs - t <= 3_600_000);
+    if (times.length >= config.MAX_CALLS_PER_CALLER_PER_HOUR) return true;
+    recentCalls.set(key, [...times, nowMs]);
+    return false;
+  }
+
+  function release(call: ActiveCall): void {
+    if (calls.get(call.callSid) !== call) return;
+    calls.delete(call.callSid);
+    clearTimeout(call.expiry);
+    call.session?.close();
+    call.finish?.();
+    guardrails.endSession(call.sessionId);
+  }
+
+  function signatureValid(request: IncomingMessage): boolean {
+    const header = request.headers["x-twilio-signature"];
+    if (typeof header !== "string" || !config.TWILIO_AUTH_TOKEN) return false;
+    const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
+    return [toWebSocketBaseUrl(base), base].some((b) =>
+      twilio.validateRequest(config.TWILIO_AUTH_TOKEN, header, `${b}${request.url ?? ""}`, {})
+    );
+  }
+
+  return {
+    answerCall(params) {
+      const callSid = params.CallSid ?? `CA-${crypto.randomUUID()}`;
+      const known = calls.get(callSid);
+      if (known) return known.twiml; // Twilio retried the webhook.
+
+      const from = params.From ?? "";
+      const check = guardrails.canStartSession();
+      if (!check.allowed) {
+        logger.warn("Call refused", { reason: check.reason });
+        return buildRejectTwiml("Hot Hold is busy right now. Please call again in a few minutes.");
+      }
+      if (overCallerLimit(from, Date.now())) {
+        return buildRejectTwiml("You have played a lot of Hot Hold this hour. Please call again later.");
+      }
+
+      const sessionId = `hh-${crypto.randomUUID().slice(0, 12)}`;
+      guardrails.registerSession(sessionId, from.startsWith("client:") ? "webrtc" : "pstn");
+      const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
+      const token = signWsToken({ sessionId, role: "caller" }, config.WS_AUTH_SECRET, 120);
+      const twiml = buildRelayTwiml({
+        // The token is part of the path because not every client keeps query strings.
+        wsUrl: `${toWebSocketBaseUrl(base)}/ws/relay/${token}`,
+        endedUrl: `${base}/webhooks/relay-ended`,
+        sttProvider: config.CONVERSATION_RELAY_STT_PROVIDER,
+        voices
+      });
+      const call: ActiveCall = {
+        sessionId,
+        callSid,
+        twiml,
+        connected: false,
+        session: null,
+        finish: null,
+        expiry: setTimeout(() => release(call), config.MAX_CALL_DURATION_SECONDS * 1000)
+      };
+      call.expiry.unref();
+      calls.set(callSid, call);
+      return twiml;
+    },
+
+    endCall(callSid) {
+      const call = calls.get(callSid);
+      if (call) release(call);
+    },
+
+    handleUpgrade(wss, request, socket, head) {
+      const refuse = (status: string) => {
+        socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
+        socket.destroy();
+      };
+      const token = (request.url ?? "").split("/ws/relay/")[1]?.split("?")[0] ?? "";
+      const verified = verifyWsToken(token, config.WS_AUTH_SECRET);
+      const call = [...calls.values()].find((c) => c.sessionId === verified?.sessionId);
+      if (!verified || verified.role !== "caller" || !call || call.connected) return refuse("401 Unauthorized");
+
+      const signed = signatureValid(request);
+      if (config.VALIDATE_TWILIO_SIGNATURE && !signed) {
+        logger.warn("Relay connection refused: bad Twilio signature. Check PUBLIC_BASE_URL and TWILIO_AUTH_TOKEN.");
+        return refuse("403 Forbidden");
+      }
+      call.connected = true;
+      wss.handleUpgrade(request, socket, head, (ws) => bind(ws, call, signed));
+    },
+
+    activeCount: () => calls.size,
+    lastReport: () => last,
+    sessionFor: (callSid) => calls.get(callSid)?.session ?? null,
+
+    close() {
+      for (const call of [...calls.values()]) release(call);
+    }
+  };
+
+  function bind(ws: WebSocket, call: ActiveCall, signed: boolean): void {
+    const seed = nextSeed();
+    const telemetry = new RunTelemetry({
+      sessionId: call.sessionId,
+      source: signed ? "live" : "simulated",
+      writer: writer.name,
+      voiceSwitch: voices.mode,
+      seed
+    });
+    const session = new CallSession({
+      game: new Game(seed),
+      writer,
+      voices,
+      telemetry,
+      ...(deps.timings ? { timings: deps.timings } : {}),
+      send: (message) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+      }
+    });
+    call.session = session;
+    call.finish = () => {
+      call.finish = null;
+      const { game } = session;
+      last = telemetry.report(
+        game.getEnding()?.id ?? null,
+        config.LOG_TRANSCRIPTS ? { heardByVictoria: game.heardBy("victoria"), heardByGreg: game.heardBy("greg"), ledger: game.ledger.all() } : undefined
+      );
+      if (config.NODE_ENV !== "test") {
+        try {
+          saveReport(config.RUN_REPORT_DIR, last);
+        } catch (err) {
+          logger.error("Could not save the run report", { error: String(err) });
+        }
+      }
+      logger.info("Call finished", { sessionId: call.sessionId, ending: last.ending, durationMs: last.durationMs });
+    };
+
+    ws.on("message", (raw) => {
+      let json: unknown;
+      try {
+        json = JSON.parse(raw.toString("utf8"));
+      } catch {
+        telemetry.count("badMessages");
+        return;
+      }
+      const parsed = inboundSchema.safeParse(json);
+      if (!parsed.success) {
+        telemetry.count("badMessages");
+        return;
+      }
+      if (parsed.data.type === "error") {
+        logger.error("ConversationRelay reported an error", { description: parsed.data.description });
+      }
+      session.handle(parsed.data);
+    });
+    ws.on("close", () => release(call));
+    ws.on("error", (err) => logger.warn("Relay socket error", { error: err.message }));
+  }
+}

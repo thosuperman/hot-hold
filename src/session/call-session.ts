@@ -1,0 +1,558 @@
+import { guardedSentences } from "../dialogue/guard.js";
+import { buildRequest, type LineWriter } from "../dialogue/writer.js";
+import { Game, HARD_STOP_MS, type Beat, type HeardLine } from "../engine/game.js";
+import type { VoiceId } from "../engine/types.js";
+import type { Inbound, Interruptible, Outbound } from "./protocol.js";
+import type { RunTelemetry } from "./telemetry.js";
+
+export interface VoiceSettings {
+  /**
+   * "language": each voice is a <Language> element, chosen by the reply's `lang`.
+   * "config": the voice is changed with a config message before each reply.
+   * Both are documented. Live calls decide which one we keep.
+   */
+  mode: "language" | "config";
+  ttsProvider: string;
+  voices: Record<VoiceId, string>;
+}
+
+/** Language tags used only to pick a voice. All dialogue is English. */
+export const VOICE_LANG: Record<VoiceId, string> = {
+  narrator: "en-US",
+  victoria: "en-GB",
+  greg: "en-AU"
+};
+
+export interface Timings {
+  silenceMs: number;
+  returnDelayMs: number;
+  firstSentenceTimeoutMs: number;
+  /** Speech length estimate, used only if Twilio never reports the end of speech. */
+  msPerChar: number;
+  endMarginMs: number;
+  hardStopMs: number;
+  keyDebounceMs: number;
+}
+
+export const DEFAULT_TIMINGS: Timings = {
+  silenceMs: 8_000,
+  returnDelayMs: 1_000,
+  firstSentenceTimeoutMs: 2_500,
+  msPerChar: 70,
+  endMarginMs: 2_500,
+  hardStopMs: HARD_STOP_MS,
+  keyDebounceMs: 250
+};
+
+export const INTRO =
+  "Hot Hold. You're about to interview with two fictional A.I. characters. Press star to put them on hold. They'll think you're gone, but you'll hear everything. Press star again to come back.";
+
+interface Speech {
+  beat: Beat | null;
+  voice: VoiceId;
+  sent: string;
+  played: string;
+  allSent: boolean;
+  firstSentAt: number | null;
+  audioStartedAt: number | null;
+  locked: boolean;
+  abort: AbortController;
+  timer: NodeJS.Timeout | null;
+  onTextSent: (() => void) | null;
+  done: (completed: boolean) => void;
+}
+
+interface PreparedLine {
+  key: string;
+  text: Promise<string>;
+  abort: AbortController;
+}
+
+export interface CallSessionOptions {
+  game: Game;
+  writer: LineWriter;
+  voices: VoiceSettings;
+  telemetry: RunTelemetry;
+  send: (message: Outbound) => void;
+  onFinished?: () => void;
+  timings?: Partial<Timings>;
+}
+
+/**
+ * Runs one phone call over a single ConversationRelay connection.
+ *
+ * All voices share the connection, so there is one speaker at a time and one
+ * owner of the floor: `generation`. Anything that takes the floor raises it, and
+ * work started under an older generation stops before it can speak.
+ */
+export class CallSession {
+  readonly game: Game;
+  private readonly writer: LineWriter;
+  private readonly voices: VoiceSettings;
+  private readonly telemetry: RunTelemetry;
+  private readonly send: (message: Outbound) => void;
+  private readonly onFinished: () => void;
+  private readonly t: Timings;
+
+  private started = false;
+  private closed = false;
+  private generation = 0;
+  private speech: Speech | null = null;
+  private currentVoice: VoiceId | null = null;
+  private prepared: PreparedLine | null = null;
+
+  private silenceTimer: NodeJS.Timeout | null = null;
+  private returnTimer: NodeJS.Timeout | null = null;
+  private stopTimer: NodeJS.Timeout | null = null;
+  private silences = 0;
+
+  private callerSpeaking = false;
+  /** Caller speech that began in hold and whose transcript has not arrived yet. */
+  private holdSpeechPending = false;
+  private dropUntil = 0;
+
+  private lastKeyAt = 0;
+  private keyAt: number | null = null;
+  private promptAt: number | null = null;
+  private bargeAt: number | null = null;
+  private audioEndedAt: number | null = null;
+
+  constructor(options: CallSessionOptions) {
+    this.game = options.game;
+    this.writer = options.writer;
+    this.voices = options.voices;
+    this.telemetry = options.telemetry;
+    this.send = options.send;
+    this.onFinished = options.onFinished ?? (() => undefined);
+    this.t = { ...DEFAULT_TIMINGS, ...options.timings };
+  }
+
+  handle(message: Inbound): void {
+    if (this.closed) return;
+    switch (message.type) {
+      case "setup":
+        this.start();
+        break;
+      case "prompt":
+        if (message.last !== false) this.onPrompt(message.voicePrompt);
+        break;
+      case "dtmf":
+        this.onKey(message.digit);
+        break;
+      case "interrupt":
+        this.onInterrupt(message.utteranceUntilInterrupt);
+        break;
+      case "info":
+        this.onInfo(message.name ?? "", message.value);
+        break;
+      case "error":
+        this.telemetry.count("relayErrors");
+        break;
+    }
+  }
+
+  /** The caller hung up or the connection dropped. Safe to call twice. */
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.generation += 1;
+    this.stopSpeech();
+    this.prepared?.abort.abort();
+    for (const timer of [this.silenceTimer, this.returnTimer, this.stopTimer]) if (timer) clearTimeout(timer);
+  }
+
+  // ---------------------------------------------------------------- inbound
+
+  private start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.stopTimer = setTimeout(() => this.onHardStop(), this.t.hardStopMs);
+    void this.run(async (gen) => {
+      await this.speakPlain(INTRO, "narrator", gen);
+      if (gen !== this.generation) return;
+      await this.speakBeats([this.game.opening()], gen);
+    });
+  }
+
+  private onPrompt(raw: string): void {
+    const text = raw.trim();
+    if (text.length === 0) return;
+    if (this.game.getPhase() === "hold") {
+      this.holdSpeechPending = false;
+      this.telemetry.count("promptsDroppedInHold");
+      return;
+    }
+    if (this.holdSpeechPending && Date.now() < this.dropUntil) {
+      this.holdSpeechPending = false;
+      this.telemetry.count("promptsDroppedAfterHold");
+      return;
+    }
+    this.holdSpeechPending = false;
+    if (this.speech?.locked || this.game.getEnding()) return;
+
+    this.takeFloor();
+    this.silences = 0;
+    this.promptAt = Date.now();
+    const beats = this.game.onPlayer(text);
+    void this.run((gen) => this.speakBeats(beats, gen));
+    const opener = this.game.previewHoldOpener();
+    if (opener) this.prepare(opener);
+  }
+
+  private onKey(digit: string): void {
+    const now = Date.now();
+    if (digit !== "*" || this.speech?.locked || this.game.getEnding() || now - this.lastKeyAt < this.t.keyDebounceMs) {
+      this.telemetry.count("ignoredKeys");
+      return;
+    }
+    this.lastKeyAt = now;
+
+    if (this.speech && this.speech.beat === null) {
+      // Star during the introduction skips it.
+      this.takeFloor();
+      void this.run((gen) => this.speakBeats([this.game.opening()], gen));
+      return;
+    }
+
+    this.takeFloor();
+    this.keyAt = now;
+    if (this.game.getPhase() === "public") this.enterHold();
+    else this.leaveHold();
+  }
+
+  private onInterrupt(heard: string | undefined): void {
+    if (!this.speech || this.speech.locked) return;
+    this.takeFloor(heard);
+    this.armSilence();
+  }
+
+  private onInfo(name: string, value: unknown): void {
+    const on = value === "on" || value === true;
+    if (name === "agentSpeaking") {
+      if (on) this.onAudioStart();
+      else this.onAudioEnd();
+    } else if (name === "clientSpeaking") {
+      this.callerSpeaking = on;
+      if (!on) return;
+      this.clearSilence();
+      if (this.returnTimer) clearTimeout(this.returnTimer);
+      if (this.game.getPhase() === "hold") this.holdSpeechPending = true;
+      else {
+        // Fresh speech after coming back is always heard.
+        this.holdSpeechPending = false;
+        if (this.speech?.audioStartedAt) this.bargeAt = Date.now();
+      }
+    } else if (name === "tokensPlayed" && this.speech && typeof value === "string") {
+      this.speech.played += value;
+    }
+  }
+
+  private onAudioStart(): void {
+    const now = Date.now();
+    const s = this.speech;
+    if (!s || s.firstSentAt === null) return;
+    s.audioStartedAt ??= now;
+    if (this.keyAt !== null) this.telemetry.time("holdSwitchAudioMs", now - this.keyAt);
+    else if (this.promptAt !== null) this.telemetry.time("replyAudioMs", now - this.promptAt);
+    else if (this.audioEndedAt !== null && s.beat?.visibility === "private") {
+      this.telemetry.time("characterGapMs", now - this.audioEndedAt);
+    }
+    this.keyAt = this.promptAt = this.audioEndedAt = null;
+  }
+
+  private onAudioEnd(): void {
+    const now = Date.now();
+    if (this.bargeAt !== null) {
+      this.telemetry.time("bargeInMs", now - this.bargeAt);
+      this.bargeAt = null;
+    }
+    this.audioEndedAt = now;
+    const s = this.speech;
+    // An "off" for a line that never reported "on" belongs to the previous line.
+    if (s?.allSent && s.audioStartedAt !== null) this.completeSpeech(s);
+  }
+
+  private onHardStop(): void {
+    if (this.speech?.locked || this.game.getEnding()) return;
+    this.takeFloor();
+    if (this.game.getPhase() === "hold") this.returnToPublic();
+    const beat = this.game.onTimeUp();
+    if (beat) void this.run((gen) => this.speakBeats([beat], gen));
+  }
+
+  // -------------------------------------------------------------- fake hold
+
+  private enterHold(): void {
+    this.telemetry.count("holdEntries");
+    this.game.startHold();
+    this.holdSpeechPending = this.callerSpeaking;
+    this.send({
+      type: "config",
+      session: { interruptible: "dtmf", reportInputDuringAgentSpeech: "dtmf" }
+    });
+    void this.run((gen) => this.runHold(gen));
+  }
+
+  private async runHold(gen: number): Promise<void> {
+    let beat = this.game.nextHoldBeat();
+    while (beat) {
+      if (beat.effect.type === "return_from_hold") {
+        this.returnToPublic();
+        await this.speakBeats([beat], gen);
+        return;
+      }
+      // Write the next line while this one plays, so the characters do not pause to think.
+      const playing = beat;
+      const speaking = this.speakBeat(playing, gen);
+      const next = this.game.nextHoldBeat();
+      const line = this.speech;
+      if (next && line) line.onTextSent = () => this.prepare(next, playing, line.sent);
+      if (!(await speaking)) return;
+      beat = next;
+    }
+  }
+
+  private leaveHold(): void {
+    this.returnToPublic();
+    this.returnTimer = setTimeout(() => {
+      if (this.closed || this.callerSpeaking || this.speech || this.game.getPhase() !== "public") return;
+      void this.run((gen) => this.speakBeats([this.game.onReturn()], gen));
+    }, this.t.returnDelayMs);
+  }
+
+  private returnToPublic(): void {
+    this.telemetry.count("holdExits");
+    this.game.endHold();
+    this.dropUntil = Date.now() + 3_000;
+    this.send({ type: "config", session: { interruptible: "any", reportInputDuringAgentSpeech: "any" } });
+  }
+
+  // --------------------------------------------------------------- speaking
+
+  private run(task: (gen: number) => Promise<void>): Promise<void> {
+    const gen = this.generation;
+    return task(gen).then(
+      () => {
+        if (!this.closed && gen === this.generation) this.armSilence();
+      },
+      () => this.telemetry.count("relayErrors")
+    );
+  }
+
+  private takeFloor(heard?: string): void {
+    this.generation += 1;
+    this.clearSilence();
+    if (this.returnTimer) clearTimeout(this.returnTimer);
+    this.stopSpeech(heard);
+  }
+
+  private async speakBeats(beats: Beat[], gen: number): Promise<void> {
+    for (const beat of beats) {
+      if (gen !== this.generation) return;
+      if (!(await this.speakBeat(beat, gen))) return;
+      const ending = this.game.getEnding();
+      if (ending) {
+        await this.speakPlain(`${ending.title}. ${ending.summary} Call again. It's never the same twice.`, "narrator", gen, true);
+        if (gen === this.generation) this.finish();
+        return;
+      }
+    }
+  }
+
+  private async speakBeat(beat: Beat, gen: number): Promise<boolean> {
+    const abort = new AbortController();
+    const source = this.takePrepared(beat) ?? this.writer.write(buildRequest(this.game, beat), abort.signal);
+    const sentences = guardedSentences(
+      this.game,
+      beat,
+      source,
+      {
+        onBlocked: (reason) =>
+          this.telemetry.count(
+            reason === "secret" ? "blockedSecret" : reason === "salary" ? "blockedSalary" : "blockedCommitment"
+          ),
+        onFallback: () => {
+          if (gen === this.generation) this.telemetry.count("fallbackLines");
+        }
+      },
+      this.t.firstSentenceTimeoutMs
+    );
+    return this.speak(sentences, beat.speaker, gen, abort, beat, beat.ending !== null);
+  }
+
+  private speakPlain(text: string, voice: VoiceId, gen: number, locked = false): Promise<boolean> {
+    async function* one() {
+      yield text;
+    }
+    return this.speak(one(), voice, gen, new AbortController(), null, locked);
+  }
+
+  /** Resolves true if the whole line was played, false if it was cut. */
+  private async speak(
+    sentences: AsyncIterable<string>,
+    voice: VoiceId,
+    gen: number,
+    abort: AbortController,
+    beat: Beat | null,
+    locked: boolean
+  ): Promise<boolean> {
+    let resolve!: (completed: boolean) => void;
+    const finished = new Promise<boolean>((r) => (resolve = r));
+    const s: Speech = {
+      beat,
+      voice,
+      sent: "",
+      played: "",
+      allSent: false,
+      firstSentAt: null,
+      audioStartedAt: null,
+      locked,
+      abort,
+      timer: null,
+      onTextSent: null,
+      done: resolve
+    };
+    this.speech = s;
+
+    for await (const sentence of sentences) {
+      if (gen !== this.generation || this.closed) return false;
+      if (s.firstSentAt === null) {
+        s.firstSentAt = Date.now();
+        this.telemetry.count("lines");
+        this.selectVoice(voice);
+        if (this.keyAt !== null) this.telemetry.time("holdSwitchServerMs", s.firstSentAt - this.keyAt);
+        else if (this.promptAt !== null) this.telemetry.time("replyServerMs", s.firstSentAt - this.promptAt);
+      }
+      s.sent += `${sentence} `;
+      this.sendText(`${sentence} `, false, voice, locked, beat);
+    }
+    if (gen !== this.generation || this.closed) return false;
+    this.sendText("", true, voice, locked, beat);
+    s.allSent = true;
+    s.onTextSent?.();
+
+    s.timer = setTimeout(() => {
+      this.telemetry.count("speechEndEstimated");
+      this.completeSpeech(s);
+    }, s.sent.length * this.t.msPerChar + this.t.endMarginMs);
+    return finished;
+  }
+
+  private sendText(token: string, last: boolean, voice: VoiceId, locked: boolean, beat: Beat | null): void {
+    const inHold = beat?.visibility === "private";
+    const interruptible: Interruptible = locked ? "none" : inHold ? "dtmf" : "any";
+    this.send({
+      type: "text",
+      token,
+      last,
+      interruptible,
+      preemptible: !locked,
+      ...(this.voices.mode === "language" ? { lang: VOICE_LANG[voice] } : {})
+    });
+  }
+
+  private selectVoice(voice: VoiceId): void {
+    if (this.voices.mode !== "config" || this.currentVoice === voice) return;
+    this.currentVoice = voice;
+    this.send({
+      type: "config",
+      language: { voice: this.voices.voices[voice], ttsProvider: this.voices.ttsProvider }
+    });
+  }
+
+  private completeSpeech(s: Speech): void {
+    if (this.speech !== s) return;
+    this.speech = null;
+    if (s.timer) clearTimeout(s.timer);
+    if (s.beat) this.game.onSpoken(s.beat, s.sent, true);
+    s.done(true);
+  }
+
+  private stopSpeech(heard?: string): void {
+    const s = this.speech;
+    if (!s) return;
+    this.speech = null;
+    if (s.timer) clearTimeout(s.timer);
+    s.abort.abort();
+    if (s.beat && s.firstSentAt !== null) this.game.onSpoken(s.beat, this.heardPart(s, heard), false);
+    s.done(false);
+  }
+
+  /** What the caller can have heard of a line that was cut. Prefers what Twilio reports. */
+  private heardPart(s: Speech, reported?: string): string {
+    if (reported !== undefined && reported.trim().length > 0) return reported;
+    if (s.played.length > 0) return s.played;
+    if (s.audioStartedAt === null) return "";
+    const chars = Math.floor((Date.now() - s.audioStartedAt) / this.t.msPerChar);
+    if (chars >= s.sent.length) return s.sent;
+    return s.sent.slice(0, Math.max(0, s.sent.lastIndexOf(" ", chars)));
+  }
+
+  // -------------------------------------------------------------- lookahead
+
+  private prepare(beat: Beat, speaking?: Beat, spokenText = ""): void {
+    this.prepared?.abort.abort();
+    const abort = new AbortController();
+    const pending: HeardLine[] = speaking
+      ? [
+          {
+            speaker: speaking.speaker,
+            text: spokenText,
+            visibility: speaking.visibility,
+            heardBy: speaking.heardBy,
+            turn: 0,
+            cut: false
+          }
+        ]
+      : [];
+    const text = collect(this.writer.write(buildRequest(this.game, beat, pending), abort.signal));
+    text.catch(() => undefined);
+    this.prepared = { key: lineKey(beat), text, abort };
+  }
+
+  private takePrepared(beat: Beat): AsyncIterable<string> | null {
+    const p = this.prepared;
+    if (!p || p.key !== lineKey(beat)) return null;
+    this.prepared = null;
+    return (async function* () {
+      yield await p.text;
+    })();
+  }
+
+  // ---------------------------------------------------------------- silence
+
+  private armSilence(): void {
+    this.clearSilence();
+    if (this.closed || this.game.getPhase() !== "public" || this.game.getEnding()) return;
+    this.silenceTimer = setTimeout(() => {
+      if (this.callerSpeaking || this.speech) return;
+      this.silences += 1;
+      const beat = this.silences > 3 ? this.game.onTimeUp() : this.game.onSilence(this.silences);
+      if (beat) {
+        this.takeFloor();
+        void this.run((gen) => this.speakBeats([beat], gen));
+      }
+    }, this.t.silenceMs);
+  }
+
+  private clearSilence(): void {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = null;
+  }
+
+  private finish(): void {
+    this.send({ type: "end", handoffData: JSON.stringify({ ending: this.game.getEnding()?.id ?? null }) });
+    this.close();
+    this.onFinished();
+  }
+}
+
+function lineKey(beat: Beat): string {
+  return `${beat.speaker}|${beat.direction}`;
+}
+
+async function collect(source: AsyncIterable<string>): Promise<string> {
+  let out = "";
+  for await (const part of source) out += part;
+  return out;
+}

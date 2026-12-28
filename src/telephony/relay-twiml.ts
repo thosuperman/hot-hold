@@ -1,0 +1,41 @@
+import twilio from "twilio";
+import { VOICE_LANG, type VoiceSettings } from "../session/call-session.js";
+import type { VoiceId } from "../engine/types.js";
+
+/** One caller, one ConversationRelay connection, three voices. */
+export function buildRelayTwiml(options: {
+  wsUrl: string;
+  endedUrl: string;
+  sttProvider: string;
+  voices: VoiceSettings;
+}): string {
+  const response = new twilio.twiml.VoiceResponse();
+  const connect = response.connect({ action: options.endedUrl, method: "POST" });
+  const { voices } = options;
+  // The SDK types lag behind the documented attributes, hence the plain record.
+  const attributes: Record<string, unknown> = {
+    url: options.wsUrl,
+    language: VOICE_LANG.narrator,
+    transcriptionLanguage: "en-US",
+    transcriptionProvider: options.sttProvider,
+    ttsProvider: voices.ttsProvider,
+    voice: voices.voices.narrator,
+    dtmfDetection: true,
+    interruptible: "any",
+    reportInputDuringAgentSpeech: "any",
+    events: "speaker-events tokens-played",
+    hints: "Apex, Victoria, Greg, weekends, on call, salary, thousand, board, budget"
+  };
+  const relay = connect.conversationRelay(attributes);
+  if (voices.mode === "language") {
+    for (const id of Object.keys(VOICE_LANG) as VoiceId[]) {
+      relay.language({
+        code: VOICE_LANG[id],
+        ttsProvider: voices.ttsProvider,
+        voice: voices.voices[id],
+        transcriptionProvider: options.sttProvider
+      });
+    }
+  }
+  return response.toString();
+}

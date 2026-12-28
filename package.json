@@ -14,15 +14,18 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "play": "tsx src/tools/play.ts",
+    "poc:report": "tsx src/tools/report.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "ioredis": "^5.4.2",
     "twilio": "^5.4.0",
     "ws": "^8.18.0",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

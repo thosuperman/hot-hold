@@ -7,11 +7,13 @@ const booleanString = z
     return val.toLowerCase() === "true" || val === "1";
   });
 
+const DEFAULT_WS_SECRET = "dev-hot-hold-ws-secret-change-me";
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(0).default(3000),
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
-  WS_AUTH_SECRET: z.string().min(8).default("dev-hot-hold-ws-secret-change-me"),
+  WS_AUTH_SECRET: z.string().min(8).default(DEFAULT_WS_SECRET),
 
   TWILIO_ACCOUNT_SID: z.string().default(""),
   TWILIO_AUTH_TOKEN: z.string().default(""),
@@ -22,8 +24,8 @@ const envSchema = z.object({
 
   VALIDATE_TWILIO_SIGNATURE: booleanString.default(true),
   AUDIO_ROUTING_MODE: z
-    .enum(["conference", "media-streams-fallback"])
-    .default("conference"),
+    .enum(["single-relay", "conference", "media-streams-fallback"])
+    .default("single-relay"),
   HOLD_CHIME_URL: z.string().default(""),
 
   REDIS_URL: z.string().default(""),
@@ -33,17 +35,23 @@ const envSchema = z.object({
   NPC_A_VOICE: z.string().default("21m00Tcm4TlvDq8ikWAM"),
   NPC_B_VOICE: z.string().default("ErXwobaYiN019PkySvjV"),
 
-  LLM_PROVIDER: z.enum(["scripted-poc", "openai", "anthropic"]).default("scripted-poc"),
-  LLM_MODEL: z.string().default("gpt-4o-mini"),
-  OPENAI_API_KEY: z.string().default(""),
+  VOICE_SWITCH: z.enum(["language", "config"]).default("language"),
+  NARRATOR_VOICE: z.string().default("onwK4e9ZLuTAKqWW03F9"),
+
+  LLM_PROVIDER: z.enum(["scripted-poc", "anthropic"]).default("scripted-poc"),
+  LLM_MODEL: z.string().default("claude-haiku-5-5"),
   ANTHROPIC_API_KEY: z.string().default(""),
 
   AI_LEG_STAGGER_MS: z.coerce.number().int().min(0).default(1100),
-  MAX_CONCURRENT_SESSIONS: z.coerce.number().int().positive().default(10),
+  MAX_CONCURRENT_SESSIONS: z.coerce.number().int().positive().default(2),
+  MAX_CALLS_PER_CALLER_PER_HOUR: z.coerce.number().int().positive().default(10),
+  LOG_TRANSCRIPTS: booleanString.default(false),
+  RUN_REPORT_DIR: z.string().default("poc-runs"),
+  POC_API_ENABLED: booleanString.default(false),
   MAX_CALL_DURATION_SECONDS: z.coerce.number().int().positive().default(360),
   DAILY_SPEND_CAP_USD: z.coerce.number().positive().default(25),
-  ESTIMATED_COST_PER_MIN_PSTN_USD: z.coerce.number().positive().default(0.1589),
-  ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.1544),
+  ESTIMATED_COST_PER_MIN_PSTN_USD: z.coerce.number().positive().default(0.0835),
+  ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.079),
 
   MAX_HOLD_TURNS: z.coerce.number().int().min(1).max(10).default(5),
   HOLD_SAFETY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
@@ -54,7 +62,16 @@ const envSchema = z.object({
 export type AppConfig = z.infer<typeof envSchema>;
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
-  return envSchema.parse(env);
+  const config = envSchema.parse(env);
+  if (config.NODE_ENV === "production") {
+    if (config.WS_AUTH_SECRET === DEFAULT_WS_SECRET) {
+      throw new Error("Set WS_AUTH_SECRET to a random value in production");
+    }
+    if (!config.VALIDATE_TWILIO_SIGNATURE) {
+      throw new Error("VALIDATE_TWILIO_SIGNATURE cannot be off in production");
+    }
+  }
+  return config;
 }
 
 export function hasTwilioCoreCredentials(config: AppConfig): boolean {

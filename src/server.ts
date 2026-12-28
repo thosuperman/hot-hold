@@ -25,6 +25,9 @@ import {
   type NpcResponder
 } from "./npc/orchestrator.js";
 import { createLogger, type Logger } from "./observability/logger.js";
+import { createRelayGateway, type RelayGateway } from "./session/relay-gateway.js";
+import type { LineWriter } from "./dialogue/writer.js";
+import type { Timings } from "./session/call-session.js";
 import { PocTelemetryCollector } from "./poc/telemetry.js";
 import {
   buildConversationRelayAppTwiml,
@@ -47,6 +50,8 @@ export interface ServerDependencies {
   telephony?: TelephonyAdapter;
   floorStore?: FloorControlStore;
   responder?: NpcResponder;
+  /** Overrides for the single-connection mode, used by tests. */
+  relay?: { writer?: LineWriter; timings?: Partial<Timings>; seed?: () => number };
 }
 
 export interface HotHoldServer {
@@ -60,6 +65,7 @@ export interface HotHoldServer {
   telemetry: PocTelemetryCollector;
   guardrails: SessionGuardrails;
   sessions: Map<string, GameStateMachine>;
+  relay: RelayGateway;
   close(): Promise<void>;
 }
 
@@ -80,6 +86,8 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
     costPerMinPstnUsd: config.ESTIMATED_COST_PER_MIN_PSTN_USD,
     costPerMinWebRtcUsd: config.ESTIMATED_COST_PER_MIN_WEBRTC_USD
   });
+
+  const relay = createRelayGateway({ config, logger, guardrails, ...deps.relay });
 
   let orchestratorRef: NpcOrchestrator | null = null;
 
@@ -187,6 +195,11 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
     req: express.Request,
     res: express.Response
   ) => {
+    if (config.AUDIO_ROUTING_MODE === "single-relay") {
+      res.type("text/xml").send(relay.answerCall(req.body as Record<string, string>));
+      return;
+    }
+
     const check = guardrails.canStartSession();
     if (!check.allowed) {
       res
@@ -348,9 +361,15 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
     res.status(200).json({ ok: true });
   });
 
+  app.post("/webhooks/relay-ended", twilioSigMiddleware, (req, res) => {
+    relay.endCall(String(req.body.CallSid ?? ""));
+    res.type("text/xml").send("<Response><Hangup/></Response>");
+  });
+
   app.post("/webhooks/call-status", twilioSigMiddleware, async (req, res) => {
     const callSid = String(req.body.CallSid ?? "");
     const callStatus = String(req.body.CallStatus ?? "").toLowerCase();
+    if (["completed", "failed", "canceled", "busy", "no-answer"].includes(callStatus)) relay.endCall(callSid);
     const errorCode = req.body.ErrorCode ? String(req.body.ErrorCode) : "";
     const sessionId =
       String(req.query.session ?? "") || callSidToSessionId.get(callSid) || "";
@@ -411,6 +430,12 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   });
 
   // ---- PoC Control & Telemetry API ----
+
+  // These routes have no login, so they stay closed unless switched on for a test session.
+  app.use("/api/poc", (_req, res, next) => {
+    if (config.POC_API_ENABLED || config.NODE_ENV === "test") next();
+    else res.status(404).json({ error: "Not found" });
+  });
 
   app.get("/api/poc/token", (req, res) => {
     const identity = String(req.query.identity ?? `player-${crypto.randomUUID().slice(0, 8)}`);
@@ -476,11 +501,15 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   // ---- HTTP + WebSocket Server ----
 
   const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   httpServer.on("upgrade", (request, socket, head) => {
     const reqUrl = new URL(request.url ?? "/", "http://localhost");
     const pathname = reqUrl.pathname;
+    if (pathname.startsWith("/ws/relay/")) {
+      relay.handleUpgrade(wss, request, socket, head);
+      return;
+    }
     const token = reqUrl.searchParams.get("token") ?? "";
     const verified = verifyWsToken(token, config.WS_AUTH_SECRET);
 
@@ -580,11 +609,16 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
     telemetry,
     guardrails,
     sessions,
+    relay,
     async close() {
+      relay.close();
       for (const sessionId of Array.from(sessions.keys())) {
         await turnManager.cleanupSession(sessionId);
       }
       await floorStore.close();
+      // Open calls would otherwise keep the process alive for ever.
+      for (const client of wss.clients) client.terminate();
+      httpServer.closeAllConnections();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }

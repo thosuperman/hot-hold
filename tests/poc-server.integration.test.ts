@@ -50,6 +50,7 @@ describe("Hot Hold Phase 1 PoC Server Integration", () => {
       PUBLIC_BASE_URL: "https://poc.example.test",
       VALIDATE_TWILIO_SIGNATURE: "false",
       WS_AUTH_SECRET: "integration-test-secret-1234",
+      AUDIO_ROUTING_MODE: "conference",
       AI_LEG_STAGGER_MS: "0",
       INTER_NPC_PAUSE_MS: "20",
       ...overrides
