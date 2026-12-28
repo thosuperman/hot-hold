@@ -5,7 +5,7 @@ import { Game } from "../engine/game.js";
 import { CONSISTENT, CONTRADICTIONS } from "./contradiction-cases.js";
 
 loadEnv({ quiet: true });
-const reader = new AnthropicReader(process.env.LLM_MODEL || "claude-haiku-5-5", process.env.ANTHROPIC_API_KEY || undefined);
+const reader = new AnthropicReader(process.env.LLM_MODEL || "claude-haiku-5-5", process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY);
 const times: number[] = [];
 let failures = 0;
 
