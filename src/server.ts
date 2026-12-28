@@ -452,6 +452,7 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   });
   if (config.TEST_CALL_CODE) {
     app.get("/test", (_req, res) => res.sendFile(path.resolve(__dirname, "../public/test.html")));
+    app.use("/test/clips", express.static(path.resolve(__dirname, "../public/test-clips")));
     app.get("/test/voice-sdk.js", (_req, res) =>
       res.sendFile(path.resolve(__dirname, "../node_modules/@twilio/voice-sdk/dist/twilio.min.js"))
     );
