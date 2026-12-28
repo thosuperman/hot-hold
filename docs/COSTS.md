@@ -14,3 +14,5 @@ A 4-minute call should cost about **$0.32**: $0.31 for Twilio and under $0.01 fo
 Server: $7 per month (Lightsail, 1 GB). Tokens for browser calls and the Twilio app record are free.
 
 Tests run on AWS CodeBuild's small machine, inside its free 100 minutes a month. Each run takes about one minute.
+
+Fast interruption sends a copy of the caller's audio through Twilio Media Streams, listed at about $0.004 per minute. Check the first invoice, including whether Flux and the v4 voices cost extra.

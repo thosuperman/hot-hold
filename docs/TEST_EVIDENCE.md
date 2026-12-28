@@ -3,7 +3,7 @@
 ## Automated (2026-12-28, AWS CodeBuild, Node 22)
 
 - Type check: pass
-- 105 tests in 13 files: pass
+- 115 tests in 14 files: pass
 - `npm audit --omit=dev`: 0 vulnerabilities
 
 The simulator (`src/tools/fake-relay.ts`) stands in for Twilio. Run everything on AWS:
@@ -23,6 +23,8 @@ Five calls on 2026-12-28, all from the browser page with a verified Twilio signa
 | 3 | 91 s | 30/30 switches, too slow |
 | 4 | 155 s | Full game by voice: hold, two ignored sentences, confrontation, Fair Deal ending |
 | 5 | 145 s | 30/30 switches within the limits. Eight interruptions, too slow |
+
+The work on interruption added timing calls and game calls on 2026-12-28 and 29. Results are in [POC_RESULTS](POC_RESULTS.md).
 
 
 Set `LOG_TRANSCRIPTS=true` for test calls only. Each call saves a report in `poc-runs/`. A report is marked `live` only if Twilio's signature was verified. `npm run poc:report` prints the results against the limits, and never mixes live and simulated runs.
