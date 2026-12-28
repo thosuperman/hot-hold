@@ -172,6 +172,48 @@ describe("simulated call", () => {
     await r.until(() => game(r).snapshot().discovered.length > 0, "the private talk");
   });
 
+  it("stops at once when our detector hears the caller, and answers what they said", async () => {
+    const { dial, game } = await start();
+    const r = await dial({ msPerChar: 4 });
+    await r.until(() => r.lines.length === 1 && r.speaking(), "the opening");
+    await r.until(() => game(r) !== null && r.received.some((m) => m.type === "text" && m.last && r.lines.length === 1));
+    await new Promise((x) => setTimeout(x, 40));
+    server!.relay.sessionFor(r.callSid)!.onVoice();
+    await r.until(() => r.lines.length === 2);
+    expect(r.lines[1]!.cut).toBe(true);
+    r.say("My parrot has a law degree.");
+    await r.until(() => r.lines.length >= 3 || r.speaking(), "an answer");
+    expect(game(r).heardBy("victoria").some((l) => l.speaker === "player")).toBe(true);
+  });
+
+  it("picks a line up again after a noise, and stops trusting a noisy line", async () => {
+    const { dial } = await start({ timings: { resumeAfterMs: 20 } });
+    const r = await dial({ msPerChar: 4 });
+    const noise = async (lines: number) => {
+      await r.until(() => r.lines.length === lines && r.speaking());
+      await new Promise((x) => setTimeout(x, 40));
+      server!.relay.sessionFor(r.callSid)!.onVoice();
+    };
+    await noise(1);
+    await noise(2);
+    await noise(3);
+    await r.until(() => r.lines.length === 4, "the full line");
+    expect(r.lines.map((l) => l.cut)).toEqual([false, true, true, false]);
+    expect(r.lines[3]!.text).toMatch(/[.?!]$/);
+  });
+
+  it("ignores the detector while on hold", async () => {
+    const { dial, game } = await start();
+    const r = await dial({ msPerChar: 2 });
+    await pastIntro(r);
+    r.press();
+    await r.until(() => game(r).getPhase() === "hold" && r.speaking());
+    const before = r.lines.length;
+    server!.relay.sessionFor(r.callSid)!.onVoice();
+    await r.until(() => r.lines.length > before);
+    expect(r.lines[before]!.cut).toBe(false);
+  });
+
   it("reacts in private to something unexpected the player said", async () => {
     const { dial, game } = await start();
     const r = await dial();

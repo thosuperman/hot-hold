@@ -35,6 +35,15 @@ function withoutPlayerQuotes(game: Game, sentence: string): string {
   return rest;
 }
 
+/** Delivery directions that the newer ElevenLabs voices act out instead of reading. */
+export const DELIVERY = ["sighs", "laughs", "chuckles", "whispering", "nervous", "sarcastic", "deadpan", "exhales", "clears throat"];
+const DELIVERY_TAG = new RegExp(`\\[(${DELIVERY.join("|")})\\]\\s*`, "gi");
+
+/** The words alone, as the caller hears them. */
+export function withoutDelivery(text: string): string {
+  return text.replace(DELIVERY_TAG, "");
+}
+
 /** Removes things that a voice would read out by mistake. */
 export function cleanForSpeech(text: string): string {
   return text
@@ -85,7 +94,8 @@ export async function* guardedSentences(
     }
     said += `${sentence} `;
     count += 1;
-    return sentence;
+    const [tag] = raw.match(DELIVERY_TAG) ?? [];
+    return tag ? `${tag.trim().toLowerCase()} ${sentence}` : sentence;
   };
 
   const iterator = source[Symbol.asyncIterator]();

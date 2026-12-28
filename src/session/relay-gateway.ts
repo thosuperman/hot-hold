@@ -249,12 +249,14 @@ export function createRelayGateway(deps: {
       writer,
       voices,
       telemetry,
+      silenceUrl: `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`,
       ...(deps.timings ? { timings: deps.timings } : {}),
       send: (message) => {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
       }
     });
     call.session = session;
+    call.onVoice = () => session.onVoice();
     call.finish = () => {
       call.finish = null;
       const { game } = session;

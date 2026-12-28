@@ -22,7 +22,7 @@ export type Series =
   | "replyServerMs"
   /** Final transcript to Twilio reporting audio. */
   | "replyAudioMs"
-  /** Caller starting to speak to the character going quiet. */
+  /** Caller noticed as speaking to the character going quiet. */
   | "bargeInMs";
 
 export type Counter =
@@ -32,6 +32,10 @@ export type Counter =
   | "promptsDroppedInHold"
   | "promptsDroppedAfterHold"
   | "lines"
+  /** Lines cut by our own voice detector. */
+  | "voiceCuts"
+  /** Of those, cuts where no speech followed, so the line was picked up again. */
+  | "resumedLines"
   | "fallbackLines"
   | "blockedSecret"
   | "blockedSalary"

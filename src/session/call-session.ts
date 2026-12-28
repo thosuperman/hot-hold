@@ -1,4 +1,4 @@
-import { guardedSentences } from "../dialogue/guard.js";
+import { guardedSentences, withoutDelivery } from "../dialogue/guard.js";
 import { buildRequest, type LineWriter } from "../dialogue/writer.js";
 import { Game, HARD_STOP_MS, type Beat, type HeardLine } from "../engine/game.js";
 import type { VoiceId } from "../engine/types.js";
@@ -34,6 +34,8 @@ export interface Timings {
   keyDebounceMs: number;
   /** How long to wait for the reason when audio stops early. */
   cutGraceMs: number;
+  /** After our detector cut a line, how long to wait for real speech before picking the line up again. */
+  resumeAfterMs: number;
 }
 
 export const DEFAULT_TIMINGS: Timings = {
@@ -44,7 +46,8 @@ export const DEFAULT_TIMINGS: Timings = {
   endMarginMs: 2_500,
   hardStopMs: HARD_STOP_MS,
   keyDebounceMs: 250,
-  cutGraceMs: 300
+  cutGraceMs: 300,
+  resumeAfterMs: 1_200
 };
 
 export const INTRO =
@@ -53,7 +56,10 @@ export const INTRO =
 interface Speech {
   beat: Beat | null;
   voice: VoiceId;
+  /** The words, without delivery directions. */
   sent: string;
+  /** Exactly what was sent, and what Twilio says was played of it. */
+  raw: string;
   played: string;
   allSent: boolean;
   firstSentAt: number | null;
@@ -66,6 +72,8 @@ interface Speech {
 }
 
 const MAX_PREPARED = 4;
+/** After this many cuts without speech the line is probably noisy, so we leave interruptions to Twilio. */
+const MAX_EMPTY_CUTS = 2;
 
 interface PreparedLine {
   key: string;
@@ -79,6 +87,8 @@ export interface CallSessionOptions {
   voices: VoiceSettings;
   telemetry: RunTelemetry;
   send: (message: Outbound) => void;
+  /** A very short silent sound. Playing it stops the line being read. */
+  silenceUrl?: string;
   onFinished?: () => void;
   timings?: Partial<Timings>;
 }
@@ -97,6 +107,7 @@ export class CallSession {
   private readonly telemetry: RunTelemetry;
   private readonly send: (message: Outbound) => void;
   private readonly onFinished: () => void;
+  private readonly silenceUrl: string;
   private readonly t: Timings;
 
   private started = false;
@@ -111,6 +122,10 @@ export class CallSession {
   private returnTimer: NodeJS.Timeout | null = null;
   private stopTimer: NodeJS.Timeout | null = null;
   private silences = 0;
+  private resumeTimer: NodeJS.Timeout | null = null;
+  private emptyCuts = 0;
+  /** What the characters still have to say after the line being spoken. */
+  private upcoming: Beat[] = [];
 
   private callerSpeaking = false;
   private speakerEventsSeen = false;
@@ -132,6 +147,7 @@ export class CallSession {
     this.telemetry = options.telemetry;
     this.send = options.send;
     this.onFinished = options.onFinished ?? (() => undefined);
+    this.silenceUrl = options.silenceUrl ?? "";
     this.t = { ...DEFAULT_TIMINGS, ...options.timings };
   }
 
@@ -166,7 +182,35 @@ export class CallSession {
     this.generation += 1;
     this.stopSpeech();
     for (const p of this.prepared.values()) p.abort.abort();
-    for (const timer of [this.silenceTimer, this.returnTimer, this.stopTimer]) if (timer) clearTimeout(timer);
+    for (const timer of [this.silenceTimer, this.returnTimer, this.stopTimer, this.resumeTimer]) if (timer) clearTimeout(timer);
+  }
+
+  /**
+   * Our own detector heard the caller. Twilio stops a line only after it has
+   * recognised a word, so we stop it ourselves and wait for the words.
+   */
+  onVoice(): void {
+    const s = this.speech;
+    if (this.closed || !this.silenceUrl || this.emptyCuts >= MAX_EMPTY_CUTS) return;
+    if (!s?.beat || s.locked || s.audioStartedAt === null || this.game.getPhase() !== "public") return;
+    this.telemetry.count("voiceCuts");
+    const { beat, voice } = s;
+    const rest = unheardSentences(s.raw, s.played);
+    const upcoming = this.upcoming;
+    this.bargeAt = Date.now();
+    if (!s.allSent) this.sendText("", true, voice, false, beat);
+    this.takeFloor();
+    this.send({ type: "play", source: this.silenceUrl, loop: 1, interruptible: true, preemptible: true });
+    this.resumeTimer = setTimeout(() => {
+      // A cough or a door. Say the sentence again rather than leave a hole.
+      if (this.closed || this.callerSpeaking || this.speech || this.game.getPhase() !== "public") return;
+      this.emptyCuts += 1;
+      this.telemetry.count("resumedLines");
+      void this.run(async (gen) => {
+        if (rest && !(await this.speak(once(rest), voice, gen, new AbortController(), beat, false))) return;
+        await this.speakBeats(upcoming, gen);
+      });
+    }, this.t.resumeAfterMs);
   }
 
   // ---------------------------------------------------------------- inbound
@@ -186,7 +230,10 @@ export class CallSession {
 
   private onPrompt(raw: string): void {
     const text = raw.trim();
-    if (text.length === 0) return;
+    if (text.length === 0) {
+      if (!this.speech) this.armSilence();
+      return;
+    }
     if (this.game.getPhase() === "hold") {
       this.holdSpeechPending = false;
       this.telemetry.count("promptsDroppedInHold");
@@ -251,6 +298,7 @@ export class CallSession {
       this.callerSpeaking = on;
       if (!on) return;
       this.clearSilence();
+      if (this.resumeTimer) clearTimeout(this.resumeTimer);
       if (this.returnTimer) clearTimeout(this.returnTimer);
       if (this.game.getPhase() === "hold") this.holdSpeechPending = true;
       else {
@@ -261,7 +309,7 @@ export class CallSession {
     } else if (name === "tokensPlayed" && this.speech && typeof value === "string") {
       // Reports for the previous line can arrive after the next one was sent.
       const s = this.speech;
-      const expected = s.sent.slice(s.played.length).trimStart();
+      const expected = s.raw.slice(s.played.length).trimStart();
       if (s.audioStartedAt !== null || expected.startsWith(value.trim())) s.played += value;
     }
   }
@@ -306,7 +354,7 @@ export class CallSession {
   }
 
   private stoppedEarly(s: Speech, now: number): boolean {
-    if (s.played.length > 0) return s.played.trim().length < s.sent.trim().length * 0.95;
+    if (s.played.length > 0) return s.played.trim().length < s.raw.trim().length * 0.95;
     return now - (s.audioStartedAt ?? now) < s.sent.length * this.t.msPerChar * 0.5;
   }
 
@@ -384,12 +432,14 @@ export class CallSession {
     this.generation += 1;
     this.clearSilence();
     if (this.returnTimer) clearTimeout(this.returnTimer);
+    if (this.resumeTimer) clearTimeout(this.resumeTimer);
     this.stopSpeech(heard);
   }
 
   private async speakBeats(beats: Beat[], gen: number): Promise<void> {
-    for (const beat of beats) {
+    for (const [i, beat] of beats.entries()) {
       if (gen !== this.generation) return;
+      this.upcoming = beats.slice(i + 1);
       if (!(await this.speakBeat(beat, gen))) return;
       const ending = this.game.getEnding();
       if (ending) {
@@ -422,10 +472,7 @@ export class CallSession {
   }
 
   private speakPlain(text: string, voice: VoiceId, gen: number, locked = false): Promise<boolean> {
-    async function* one() {
-      yield text;
-    }
-    return this.speak(one(), voice, gen, new AbortController(), null, locked);
+    return this.speak(once(text), voice, gen, new AbortController(), null, locked);
   }
 
   /** Resolves true if the whole line was played, false if it was cut. */
@@ -443,6 +490,7 @@ export class CallSession {
       beat,
       voice,
       sent: "",
+      raw: "",
       played: "",
       allSent: false,
       firstSentAt: null,
@@ -464,8 +512,11 @@ export class CallSession {
         if (this.keyAt !== null) this.telemetry.time("holdSwitchServerMs", s.firstSentAt - this.keyAt);
         else if (this.promptAt !== null) this.telemetry.time("replyServerMs", s.firstSentAt - this.promptAt);
       }
-      s.sent += `${sentence} `;
-      this.sendText(`${sentence} `, false, voice, locked, beat);
+      const words = withoutDelivery(sentence);
+      const line = `${this.expressive(voice) ? sentence : words} `;
+      s.sent += `${words} `;
+      s.raw += line;
+      this.sendText(line, false, voice, locked, beat);
     }
     if (gen !== this.generation || this.closed) return false;
     this.sendText("", true, voice, locked, beat);
@@ -490,6 +541,11 @@ export class CallSession {
       preemptible: !locked,
       ...(this.voices.mode === "language" ? { lang: VOICE_LANG[voice] } : {})
     });
+  }
+
+  /** Only the v3 and v4 voices act out directions. Older ones would read them aloud. */
+  private expressive(voice: VoiceId): boolean {
+    return /-v[34]/.test(this.voices.voices[voice]);
   }
 
   private selectVoice(voice: VoiceId): void {
@@ -521,8 +577,8 @@ export class CallSession {
 
   /** What the caller can have heard of a line that was cut. Prefers what Twilio reports. */
   private heardPart(s: Speech, reported?: string): string {
-    if (reported !== undefined && reported.trim().length > 0) return reported;
-    if (s.played.length > 0) return s.played;
+    if (reported !== undefined && reported.trim().length > 0) return withoutDelivery(reported);
+    if (s.played.length > 0) return withoutDelivery(s.played);
     if (s.audioStartedAt === null) return "";
     const chars = Math.floor((Date.now() - s.audioStartedAt) / this.t.msPerChar);
     if (chars >= s.sent.length) return s.sent;
@@ -596,6 +652,17 @@ export class CallSession {
 
 function lineKey(beat: Beat): string {
   return `${beat.speaker}|${beat.direction}`;
+}
+
+async function* once(text: string): AsyncGenerator<string> {
+  yield text;
+}
+
+/** The rest of a line, from the start of the sentence in which it was cut. */
+export function unheardSentences(raw: string, played: string): string {
+  let start = 0;
+  for (const m of raw.matchAll(/[.!?]+\s+/g)) if (m.index + m[0].trimEnd().length <= played.trimEnd().length) start = m.index + m[0].length;
+  return raw.slice(start).trim();
 }
 
 async function collect(source: AsyncIterable<string>): Promise<string> {

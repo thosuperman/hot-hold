@@ -74,6 +74,11 @@ export class FakeRelay {
     this.send({ type: "prompt", voicePrompt: text, lang: "en-US", last: true });
   }
 
+  /** The start of speech, before any word is recognised. */
+  startSpeaking(): void {
+    this.info("clientSpeaking", "on");
+  }
+
   press(digit = "*"): void {
     // Order seen on a real call: key, end of speech, interrupt.
     this.send({ type: "dtmf", digit });
@@ -116,6 +121,8 @@ export class FakeRelay {
     if (m.type === "end") {
       this.ended = true;
       this.ws.close();
+    } else if (m.type === "play") {
+      this.cut(false);
     } else if (m.type === "text") {
       if (!this.reply || this.reply.last) {
         if (this.reply) this.cut(false); // Preempted by a new reply.

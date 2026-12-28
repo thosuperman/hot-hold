@@ -34,13 +34,13 @@ const envSchema = z.object({
   /** Empty uses the provider's default model. */
   CONVERSATION_RELAY_STT_MODEL: z.string().default(""),
   CONVERSATION_RELAY_TTS_PROVIDER: z.string().default("ElevenLabs"),
-  NPC_A_VOICE: z.string().default("21m00Tcm4TlvDq8ikWAM"),
-  NPC_B_VOICE: z.string().default("ErXwobaYiN019PkySvjV"),
+  NPC_A_VOICE: z.string().default("NbkKnEAZ7Bqw4EAkVEaz-v4-0.4_0.8"),
+  NPC_B_VOICE: z.string().default("DYkrAHD8iwork3YSUBbs-v4-0.4_0.8"),
 
   /** Listens to the caller's audio directly, to stop the characters sooner when the caller speaks. */
   FAST_BARGE_IN: booleanString.default(false),
   VOICE_SWITCH: z.enum(["language", "config"]).default("language"),
-  NARRATOR_VOICE: z.string().default("onwK4e9ZLuTAKqWW03F9"),
+  NARRATOR_VOICE: z.string().default("MFZUKuGQUsGJPQjTS4wC-v4-0.5_0.8"),
 
   LLM_PROVIDER: z.enum(["scripted-poc", "anthropic"]).default("scripted-poc"),
   LLM_MODEL: z.string().default("claude-haiku-5-5"),

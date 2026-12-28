@@ -53,6 +53,16 @@ describe("output check", () => {
     expect(checkSentence(g, beat, "Tell me about yourself.")).toBeNull();
   });
 
+  it("keeps an allowed delivery direction and drops the others", async () => {
+    const g = new Game(1, 0);
+    expect((await run(g, g.opening(), ["[sighs] Right then. [door slams] Hello there."])).out).toEqual(["[sighs] Right then.", "Hello there."]);
+  });
+
+  it("checks the words behind a delivery direction", async () => {
+    const g = new Game(1, 0);
+    expect((await run(g, g.opening(), ["[laughs] Congratulations, you're hired!"])).blocked).toEqual(["commitment"]);
+  });
+
   it("lets every authored line through", () => {
     for (const seed of SEEDS) {
       const g = new Game(seed, 0);
