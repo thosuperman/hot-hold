@@ -1,0 +1,23 @@
+[Unit]
+Description=Hot Hold phone game
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hothold
+Group=hothold
+WorkingDirectory=/opt/hot-hold/current
+EnvironmentFile=/etc/hot-hold/env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=2
+MemoryMax=600M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/hot-hold
+
+[Install]
+WantedBy=multi-user.target
