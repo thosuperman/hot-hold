@@ -1,4 +1,5 @@
 import { guardedSentences, withoutDelivery } from "../dialogue/guard.js";
+import type { FactReader } from "../dialogue/reader.js";
 import { buildRequest, type LineWriter } from "../dialogue/writer.js";
 import { Game, HARD_STOP_MS, type Beat, type HeardLine } from "../engine/game.js";
 import type { VoiceId } from "../engine/types.js";
@@ -87,6 +88,8 @@ interface PreparedLine {
 export interface CallSessionOptions {
   game: Game;
   writer: LineWriter;
+  /** Optional second reader for facts that the word rules miss. */
+  reader?: FactReader;
   voices: VoiceSettings;
   telemetry: RunTelemetry;
   send: (message: Outbound) => void;
@@ -106,6 +109,7 @@ export interface CallSessionOptions {
 export class CallSession {
   readonly game: Game;
   private readonly writer: LineWriter;
+  private readonly reader: FactReader | undefined;
   private readonly voices: VoiceSettings;
   private readonly telemetry: RunTelemetry;
   private readonly send: (message: Outbound) => void;
@@ -147,6 +151,7 @@ export class CallSession {
   constructor(options: CallSessionOptions) {
     this.game = options.game;
     this.writer = options.writer;
+    this.reader = options.reader;
     this.voices = options.voices;
     this.telemetry = options.telemetry;
     this.send = options.send;
@@ -256,10 +261,40 @@ export class CallSession {
     this.silences = 0;
     this.promptAt = Date.now();
     this.keyAt = null; // The reply answers the caller, not the key.
+    const question = this.reader ? this.game.lastPublicLine() : undefined;
     const beats = this.game.onPlayer(text);
     void this.run((gen) => this.speakBeats(beats, gen));
+    if (question !== undefined) void this.readFacts(text, question, beats);
     const opener = this.game.previewHoldOpener();
     if (opener) this.prepare(opener);
+  }
+
+  /**
+   * Reads the sentence again, more carefully, while the reply is being written.
+   * If that reveals a contradiction before the reply is heard, the reply becomes
+   * the accusation. Otherwise it is raised on the next turn.
+   */
+  private async readFacts(text: string, question: string | null, beats: Beat[]): Promise<void> {
+    const turn = this.game.currentTurn();
+    const gen = this.generation;
+    const startedAt = Date.now();
+    try {
+      const facts = await this.reader!.read(text, question, AbortSignal.timeout(4_000));
+      this.telemetry.time("factReadMs", Date.now() - startedAt);
+      if (this.closed || !this.game.addFacts(facts, turn)) return;
+    } catch {
+      this.telemetry.count("factReadFailures");
+      return;
+    }
+    const plainReply = beats.length === 1 && beats[0]!.kind === "interview";
+    if (!plainReply || gen !== this.generation || !this.speech || this.speech.firstSentAt !== null) return;
+    const beat = this.game.callOutLate();
+    if (!beat) return;
+    this.telemetry.count("repliesReplaced");
+    const promptAt = this.promptAt;
+    this.takeFloor();
+    this.promptAt = promptAt;
+    void this.run((g) => this.speakBeats([beat], g));
   }
 
   private onKey(digit: string): void {

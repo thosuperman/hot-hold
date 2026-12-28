@@ -33,6 +33,8 @@ describe("things that are not contradictions", () => {
     ["condition removed", "I can work weekends if it's rare.", "I don't work weekends."],
     ["change of mind", "I love working weekends.", "Actually, I don't work weekends."],
     ["correction", "I have ten years of experience.", "Sorry, I misspoke, I have three years of experience."],
+    ["change of mind, two sentences", "I love working weekends.", "Actually, I changed my mind. I can't do weekends."],
+    ["someone else's experience", "I have six years of experience.", "My sister has twenty years of experience."],
     ["question", "I love working weekends.", "Do you never work weekends?"],
     ["different subject", "I love working weekends.", "I don't have any other offers."],
     ["new salary request", "I want 150 thousand.", "I want 170 thousand."],

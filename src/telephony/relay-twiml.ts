@@ -33,7 +33,7 @@ export function buildRelayTwiml(options: {
     interruptible: "any",
     reportInputDuringAgentSpeech: "any",
     events: "speaker-events tokens-played",
-    hints: "Apex, Victoria, Greg, weekends, on call, salary, thousand, board, budget"
+    hints: "Apex, Victoria, Greg, weekends, on call, job offer, other offers, experience, relocate, salary, thousand, board, budget"
   };
   const relay = connect.conversationRelay(attributes);
   if (voices.mode === "language") {

@@ -1,4 +1,5 @@
 import { interpretPlayer, NO, YES } from "./interpreter.js";
+import type { Fact } from "../dialogue/reader.js";
 import { Ledger, type Contradiction } from "./ledger.js";
 import { createCase, spokenHundreds, type CaseFile, type Secret } from "./scenario.js";
 import {
@@ -118,6 +119,7 @@ export class Game {
   private readonly confronted = new Set<string>();
   private readonly probes = new Map<string, number>();
   private readonly calledOut = new Set<string>();
+  private readonly late: Contradiction[] = [];
 
   private holdCount = 0;
   private holdBeat = 0;
@@ -264,7 +266,7 @@ export class Game {
     const ally = this.tryAlliance(acts);
     if (ally) return ally;
 
-    const lie = contradictions.find((c) => !this.calledOut.has(c.id));
+    const lie = contradictions.find((c) => !this.calledOut.has(c.id)) ?? this.lateContradiction();
     if (lie) return [this.callOut(lie)];
 
     const demand = acts.find((a) => a.type === "demand" || (a.type === "conditional" && a.topic !== "general"));
@@ -887,6 +889,66 @@ export class Game {
       "greg",
       "You have had enough of Victoria. Announce that you are hiring the candidate yourself, to replace her. Two short sentences.",
       "That's it. You're hired. You're the new Victoria."
+    );
+  }
+
+  /** Number of the caller's latest sentence, to match facts that arrive later. */
+  currentTurn(): number {
+    return this.turn;
+  }
+
+  /** The last thing the caller was told, for reading a short answer such as "Twelve". */
+  lastPublicLine(): string | null {
+    const heard = this.heardBy("victoria").filter((l) => l.visibility === "public" && l.speaker !== "player");
+    return heard[heard.length - 1]?.text ?? null;
+  }
+
+  /**
+   * Adds facts found by the slower reader. The word rules win where both read the
+   * same subject. Returns true if the caller has now contradicted themselves.
+   */
+  addFacts(facts: readonly Fact[], turn: number, nowMs = Date.now()): boolean {
+    if (turn !== this.turn || this.phase === "ended") return false;
+    for (const f of facts) {
+      const known = this.ledger
+        .all()
+        .some((s) => s.speaker === "player" && s.turn === turn && s.topic === f.topic && s.value !== null);
+      if (known) continue;
+      const { contradiction } = this.ledger.add(
+        {
+          speaker: "player",
+          recipients: ["victoria", "greg"],
+          heardBy: EVERYONE,
+          kind: f.conditional ? "conditional" : "claim",
+          topic: f.topic,
+          value: f.value,
+          condition: f.conditional ? f.quote : null,
+          status: "stated",
+          quote: f.quote,
+          source: "speech",
+          visibility: "public",
+          turn,
+          atMs: nowMs
+        },
+        { revision: f.revision }
+      );
+      if (contradiction) this.late.push(contradiction);
+    }
+    return this.lateContradiction() !== undefined;
+  }
+
+  /** Raises a contradiction that the slower reader found. */
+  callOutLate(): Beat | null {
+    const lie = this.phase === "public" && !this.ending ? this.lateContradiction() : undefined;
+    return lie ? this.callOut(lie) : null;
+  }
+
+  /** Skips anything the caller has corrected since. */
+  private lateContradiction(): Contradiction | undefined {
+    return this.late.find(
+      (c) =>
+        !this.calledOut.has(c.id) &&
+        this.ledger.all().find((s) => s.id === c.later.id)?.status !== "superseded"
     );
   }
 

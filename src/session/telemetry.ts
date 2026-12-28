@@ -23,7 +23,9 @@ export type Series =
   /** Final transcript to Twilio reporting audio. */
   | "replyAudioMs"
   /** Caller noticed as speaking to the character going quiet. */
-  | "bargeInMs";
+  | "bargeInMs"
+  /** Second reading of a sentence, done while the reply is written. */
+  | "factReadMs";
 
 export type Counter =
   | "holdEntries"
@@ -42,7 +44,10 @@ export type Counter =
   | "blockedCommitment"
   | "speechEndEstimated"
   | "badMessages"
-  | "relayErrors";
+  | "relayErrors"
+  | "factReadFailures"
+  /** Replies swapped for an accusation before anything was heard. */
+  | "repliesReplaced";
 
 export interface RunReport {
   sessionId: string;

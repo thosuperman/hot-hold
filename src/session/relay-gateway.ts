@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream";
 import twilio from "twilio";
 import type { WebSocket, WebSocketServer } from "ws";
 import { toWebSocketBaseUrl, type AppConfig } from "../config.js";
+import { AnthropicReader, type FactReader } from "../dialogue/reader.js";
 import { AnthropicWriter, ScriptedWriter, type LineWriter } from "../dialogue/writer.js";
 import { Game } from "../engine/game.js";
 import type { SessionGuardrails } from "../game/state-machine.js";
@@ -50,16 +51,24 @@ export function createWriter(config: AppConfig): LineWriter {
     : new ScriptedWriter();
 }
 
+export function createReader(config: AppConfig): FactReader | null {
+  return config.LLM_PROVIDER === "anthropic"
+    ? new AnthropicReader(config.LLM_MODEL, config.ANTHROPIC_API_KEY || undefined)
+    : null;
+}
+
 export function createRelayGateway(deps: {
   config: AppConfig;
   logger: Logger;
   guardrails: SessionGuardrails;
   writer?: LineWriter;
+  reader?: FactReader;
   timings?: Partial<Timings>;
   seed?: () => number;
 }): RelayGateway {
   const { config, logger, guardrails } = deps;
   const writer = deps.writer ?? createWriter(config);
+  const reader = deps.reader ?? createReader(config);
   const nextSeed = deps.seed ?? (() => crypto.randomInt(0, 2 ** 31));
   const calls = new Map<string, ActiveCall>();
   const recentCalls = new Map<string, number[]>();
@@ -249,6 +258,7 @@ export function createRelayGateway(deps: {
     const session = new CallSession({
       game: new Game(seed),
       writer,
+      ...(reader ? { reader } : {}),
       voices,
       telemetry,
       silenceUrl: `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`,

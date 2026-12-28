@@ -75,9 +75,13 @@ function parseSmallNumber(text: string): number | null {
 const FIRST_PERSON = /\b(i|i'?m|i'?ve|i'?d|i'?ll|me|my|mine|myself)\b/i;
 const OTHER_PERSON = /\b(he|she|they|you|your|greg|victoria|person|people|guy|engineer|everyone|nobody|somebody|friend|colleague)\b/i;
 
+/** "My sister has twenty years of experience" is about the sister. */
+const MY_SOMEONE =
+  /^\W*(?:(?:and|but|so|well|oh|also)\W+)*my (?:\w+ )?(?:sister|brother|mother|mom|mum|father|dad|parents?|wife|husband|partner|girlfriend|boyfriend|son|daughter|kids?|cousin|uncle|aunt|friend|boss|manager|colleague|coworker|roommate|neighbou?r|team|dog|cat|parrot)\b/i;
+
 /** "The last person never worked weekends" says nothing about the player. */
 function isAboutSomeoneElse(sentence: string): boolean {
-  return OTHER_PERSON.test(sentence) && !FIRST_PERSON.test(sentence);
+  return MY_SOMEONE.test(sentence) || (OTHER_PERSON.test(sentence) && !FIRST_PERSON.test(sentence));
 }
 
 const NEGATIVE = /\b(no|not|never|don'?t|do not|can'?t|cannot|won'?t|will not|refuse|hate|isn'?t|haven'?t)\b/i;
@@ -170,8 +174,10 @@ function typeOf(sentence: string, topic: Topic): PlayerActType {
 export function interpretPlayer(text: string): PlayerAct[] {
   const acts: PlayerAct[] = [];
   const to = addressee(text);
+  // "Actually, I changed my mind. I can't do weekends." The correction covers what follows.
+  let revision = false;
   for (const sentence of splitSentences(text)) {
-    const revision = REVISION.test(sentence);
+    revision ||= REVISION.test(sentence);
     const condition = CONDITION.exec(sentence)?.[2]?.replace(/[.!?]+$/, "").trim() ?? null;
     for (const topic of topicsOf(sentence)) {
       const type = typeOf(sentence, topic);
