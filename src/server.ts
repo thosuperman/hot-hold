@@ -450,6 +450,8 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
       res.status(503).json({ error: "Browser calls are not set up" });
     }
   });
+  // Played to cut a line short when the caller starts to speak.
+  app.get("/audio/silence.wav", (_req, res) => res.sendFile(path.resolve(__dirname, "../public/silence.wav"), { maxAge: "1d" }));
   if (config.TEST_CALL_CODE) {
     app.get("/test", (_req, res) => res.sendFile(path.resolve(__dirname, "../public/test.html")));
     app.get("/test/probe.js", (_req, res) => res.sendFile(path.resolve(__dirname, "../public/test-probe.js")));

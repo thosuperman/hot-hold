@@ -11,7 +11,11 @@ const LINE =
  */
 export class ProbeSession {
   private timer: NodeJS.Timeout | null = null;
-  constructor(private readonly send: (message: Outbound) => void) {}
+  constructor(
+    private readonly send: (message: Outbound) => void,
+    private readonly silenceUrl: string,
+    private readonly cut: string
+  ) {}
 
   handle(message: Inbound): void {
     if (message.type === "setup") this.speak();
@@ -21,7 +25,8 @@ export class ProbeSession {
 
   /** Our own detector heard the caller. A new message replaces the one being read. */
   onVoice(): void {
-    this.send({ type: "text", token: " ", last: true, interruptible: "any", preemptible: true });
+    if (this.cut === "play") this.send({ type: "play", source: this.silenceUrl, loop: 1, interruptible: true, preemptible: true });
+    else this.send({ type: "text", token: ".", last: true, interruptible: "any", preemptible: true });
   }
 
   close(): void {

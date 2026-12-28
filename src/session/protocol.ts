@@ -50,4 +50,5 @@ export type Outbound =
         dtmfDetection?: boolean;
       };
     }
+  | { type: "play"; source: string; loop?: number; interruptible?: boolean; preemptible?: boolean }
   | { type: "end"; handoffData?: string };

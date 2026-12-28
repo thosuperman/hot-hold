@@ -25,6 +25,7 @@ interface ActiveCall {
   connected: boolean;
   /** A timing test call, without the game. */
   probe: boolean;
+  cut: string;
   listening: boolean;
   onVoice: (() => void) | null;
   session: CallSession | null;
@@ -143,6 +144,7 @@ export function createRelayGateway(deps: {
         connected: false,
         listening: false,
         onVoice: null,
+        cut: params.cut ?? "",
         probe: testing && params.probe === "1",
         session: null,
         finish: null,
@@ -209,7 +211,7 @@ export function createRelayGateway(deps: {
   }
 
   function bindProbe(ws: WebSocket, call: ActiveCall): void {
-    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)));
+    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`, call.cut);
     call.onVoice = () => {
       logger.info("probe event", { call: call.sessionId, type: "voice" });
       probe.onVoice();
