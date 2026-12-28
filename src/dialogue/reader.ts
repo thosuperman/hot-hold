@@ -24,8 +24,8 @@ export interface FactReader {
 const SYSTEM = `You read one reply from a job candidate on a phone interview and list the facts they state about themselves. Only these topics:
 - weekends: are they willing to work weekends? yes or no
 - experience: their total years of work experience, as a whole number
-- other_offers: do they have another job offer? yes or no
-- start_date: when can they start? now (within two weeks) or later (a month or more)
+- other_offers: do they have another job offer? yes or no. Applying, interviewing or waiting to hear back is not an offer, so leave it out
+- start_date: when can they start? now (any weekday, this week, next week, or within two weeks) or later (a month or more)
 - relocation: are they willing to move for this job? yes or no
 
 Rules:
