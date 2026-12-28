@@ -6,7 +6,7 @@ A phone game. You are in a final job interview with two artificial interviewers,
 
 Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 
-**Status:** the game runs end to end in simulation. Real phone calls have not been tested yet. See [POC_RESULTS](docs/POC_RESULTS.md).
+**Status:** the game runs on real Twilio calls from a browser. A phone number is not connected yet. See [POC_RESULTS](docs/POC_RESULTS.md).
 
 ## Run it
 
