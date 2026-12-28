@@ -8,10 +8,12 @@ import { AnthropicWriter, ScriptedWriter, type LineWriter } from "../dialogue/wr
 import { Game } from "../engine/game.js";
 import type { SessionGuardrails } from "../game/state-machine.js";
 import type { Logger } from "../observability/logger.js";
+import { SPEECH_OPTIONS } from "../telephony/speech-options.js";
 import { buildRelayTwiml } from "../telephony/relay-twiml.js";
 import { buildRejectTwiml } from "../telephony/twiml-builder.js";
 import { signWsToken, verifyWsToken } from "../telephony/webhook-security.js";
 import { CallSession, type Timings, type VoiceSettings } from "./call-session.js";
+import { ProbeSession } from "./probe-session.js";
 import { inboundSchema } from "./protocol.js";
 import { RunTelemetry, saveReport, type RunReport } from "./telemetry.js";
 
@@ -20,6 +22,8 @@ interface ActiveCall {
   callSid: string;
   twiml: string;
   connected: boolean;
+  /** A timing test call, without the game. */
+  probe: boolean;
   session: CallSession | null;
   expiry: NodeJS.Timeout;
   finish: (() => void) | null;
@@ -110,6 +114,10 @@ export function createRelayGateway(deps: {
         return buildRejectTwiml("You have played a lot of Hot Hold this hour. Please call again later.");
       }
 
+      // Only our own browser test page can choose a setup or ask for a timing call.
+      const testing = config.TEST_CALL_CODE !== "" && from.startsWith("client:");
+      const speech = testing ? SPEECH_OPTIONS[params.stt ?? ""] : undefined;
+
       const sessionId = `hh-${crypto.randomUUID().slice(0, 12)}`;
       guardrails.registerSession(sessionId, from.startsWith("client:") ? "webrtc" : "pstn");
       const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -118,7 +126,8 @@ export function createRelayGateway(deps: {
         // The token is part of the path because not every client keeps query strings.
         wsUrl: `${toWebSocketBaseUrl(base)}/ws/relay/${token}`,
         endedUrl: `${base}/webhooks/relay-ended`,
-        sttProvider: config.CONVERSATION_RELAY_STT_PROVIDER,
+        sttProvider: speech?.provider ?? config.CONVERSATION_RELAY_STT_PROVIDER,
+        sttModel: speech ? speech.model : config.CONVERSATION_RELAY_STT_MODEL,
         voices
       });
       const call: ActiveCall = {
@@ -126,6 +135,7 @@ export function createRelayGateway(deps: {
         callSid,
         twiml,
         connected: false,
+        probe: testing && params.probe === "1",
         session: null,
         finish: null,
         expiry: setTimeout(() => release(call), config.MAX_CALL_DURATION_SECONDS * 1000)
@@ -168,7 +178,28 @@ export function createRelayGateway(deps: {
     }
   };
 
+  function bindProbe(ws: WebSocket, call: ActiveCall): void {
+    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)));
+    ws.on("message", (raw) => {
+      try {
+        const m = inboundSchema.parse(JSON.parse(raw.toString("utf8")));
+        if (m.type !== "info" || m.name !== "tokensPlayed") {
+          logger.info("probe event", { call: call.sessionId, type: m.type, ...(m.type === "info" ? { name: m.name, value: m.value } : {}), ...(m.type === "error" ? { error: m.description } : {}) });
+        }
+        probe.handle(m);
+      } catch {
+        logger.warn("Unreadable probe message");
+      }
+    });
+    ws.on("close", () => {
+      probe.close();
+      release(call);
+    });
+    ws.on("error", (err) => logger.warn("Relay socket error", { error: err.message }));
+  }
+
   function bind(ws: WebSocket, call: ActiveCall, signed: boolean): void {
+    if (call.probe) return bindProbe(ws, call);
     const seed = nextSeed();
     const telemetry = new RunTelemetry({
       sessionId: call.sessionId,

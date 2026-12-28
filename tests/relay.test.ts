@@ -239,6 +239,26 @@ describe("browser test calls", () => {
   });
 });
 
+describe("speech setups", () => {
+  const callFrom = async (from: string, code: string) => {
+    const s = await start({ env: { TEST_CALL_CODE: code } });
+    const res = await fetch(`${s.config.PUBLIC_BASE_URL}/webhooks/voice`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ CallSid: "CAsetup", From: from, stt: "flux" })
+    });
+    return res.text();
+  };
+
+  it("can be chosen by the test page only", async () => {
+    expect(await callFrom("client:tester", "a-long-test-code")).toContain('speechModel="flux"');
+    await server!.close();
+    expect(await callFrom("+15550001111", "a-long-test-code")).not.toContain("flux");
+    await server!.close();
+    expect(await callFrom("client:tester", "")).not.toContain("flux");
+  });
+});
+
 describe("connection safety", () => {
   it("answers a repeated webhook with the same instructions", async () => {
     const { config } = await start();

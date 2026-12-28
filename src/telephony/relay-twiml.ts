@@ -7,6 +7,8 @@ export function buildRelayTwiml(options: {
   wsUrl: string;
   endedUrl: string;
   sttProvider: string;
+  /** Empty uses the provider's default model. */
+  sttModel?: string;
   voices: VoiceSettings;
 }): string {
   const response = new twilio.twiml.VoiceResponse();
@@ -18,6 +20,7 @@ export function buildRelayTwiml(options: {
     language: VOICE_LANG.narrator,
     transcriptionLanguage: "en-US",
     transcriptionProvider: options.sttProvider,
+    ...(options.sttModel ? { speechModel: options.sttModel } : {}),
     ttsProvider: voices.ttsProvider,
     voice: voices.voices.narrator,
     dtmfDetection: true,
@@ -33,7 +36,8 @@ export function buildRelayTwiml(options: {
         code: VOICE_LANG[id],
         ttsProvider: voices.ttsProvider,
         voice: voices.voices[id],
-        transcriptionProvider: options.sttProvider
+        transcriptionProvider: options.sttProvider,
+        ...(options.sttModel ? { speechModel: options.sttModel } : {})
       });
     }
   }

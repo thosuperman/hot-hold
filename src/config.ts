@@ -31,6 +31,8 @@ const envSchema = z.object({
   REDIS_URL: z.string().default(""),
 
   CONVERSATION_RELAY_STT_PROVIDER: z.string().default("deepgram"),
+  /** Empty uses the provider's default model. */
+  CONVERSATION_RELAY_STT_MODEL: z.string().default(""),
   CONVERSATION_RELAY_TTS_PROVIDER: z.string().default("ElevenLabs"),
   NPC_A_VOICE: z.string().default("21m00Tcm4TlvDq8ikWAM"),
   NPC_B_VOICE: z.string().default("ErXwobaYiN019PkySvjV"),
