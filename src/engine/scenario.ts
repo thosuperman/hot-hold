@@ -43,6 +43,8 @@ export interface Secret {
   fallbackLeak: string;
   /** Words that give the secret away. Used to detect a leak and to block one. */
   tells: RegExp;
+  /** Extra hints that are blocked in front of the player only. */
+  hints?: RegExp;
   /** What the characters say about it to the player's face. */
   coverStory: string;
   /** Who is embarrassed when the player raises it. */
@@ -141,6 +143,7 @@ export function createCase(seed: number): CaseFile {
       `on.?call|\\b(${weekendsTrap}|${numberWord(weekendsTrap)})\\b.{0,20}weekends|weekends?.{0,25}(cover|in a row|straight)|cover\\w*.{0,20}weekends`,
       "i"
     ),
+    hints: new RegExp(`\\b(${weekendsTrap}|${numberWord(weekendsTrap)})\\b`, "i"),
     coverStory: "Work-life balance here is excellent.",
     hurts: "victoria"
   };

@@ -11,7 +11,8 @@ const MONEY = /\$|thousand|\d ?k\b|grand\b/i;
 /** Checks one sentence before it is spoken. Returns why it must not be said, or null. */
 export function checkSentence(game: Game, beat: Beat, spoken: string): BlockReason | null {
   const sentence = withoutPlayerQuotes(game, spoken);
-  if (game.forbiddenFor(beat).some((s) => s.tells.test(sentence))) return "secret";
+  const inPublic = beat.visibility === "public";
+  if (game.forbiddenFor(beat).some((s) => s.tells.test(sentence) || (inPublic && s.hints?.test(sentence)))) return "secret";
   if (MONEY.test(sentence)) {
     const figure = parseSalary(sentence);
     if (figure !== null && !beat.mayQuote.includes(figure) && figure !== game.getOffer().salary) return "salary";

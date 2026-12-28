@@ -959,8 +959,11 @@ export class Game {
     return this.endingBeat(
       "busted",
       "victoria",
-      `${direction} End the interview on the spot. Two short sentences.`,
-      "You were never on hold. This interview is over."
+      `${direction} Tell them that you know they were never on hold, then end the interview on the spot. Two short sentences.`,
+      "You were never on hold. This interview is over.",
+      [],
+      [],
+      /\b(on hold|listening|heard)\b/i
     );
   }
 
@@ -970,7 +973,8 @@ export class Game {
     direction: string,
     fallback: string,
     maySay: string[] = [],
-    mayQuote: number[] = []
+    mayQuote: number[] = [],
+    mustConvey: RegExp | null = null
   ): Beat {
     return this.beat({
       kind: "ending",
@@ -979,6 +983,7 @@ export class Game {
       fallback,
       maySay,
       mayQuote,
+      mustConvey,
       ending: this.describeEnding(id)
     });
   }

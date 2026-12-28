@@ -32,6 +32,8 @@ export interface Timings {
   endMarginMs: number;
   hardStopMs: number;
   keyDebounceMs: number;
+  /** How long to wait for the reason when audio stops early. */
+  cutGraceMs: number;
 }
 
 export const DEFAULT_TIMINGS: Timings = {
@@ -41,7 +43,8 @@ export const DEFAULT_TIMINGS: Timings = {
   msPerChar: 70,
   endMarginMs: 2_500,
   hardStopMs: HARD_STOP_MS,
-  keyDebounceMs: 250
+  keyDebounceMs: 250,
+  cutGraceMs: 300
 };
 
 export const INTRO =
@@ -172,6 +175,8 @@ export class CallSession {
       if (gen !== this.generation) return;
       await this.speakBeats([this.game.opening()], gen);
     });
+    const opener = this.game.previewHoldOpener();
+    if (opener) this.prepare(opener);
   }
 
   private onPrompt(raw: string): void {
@@ -269,7 +274,20 @@ export class CallSession {
     this.audioEndedAt = now;
     const s = this.speech;
     // An "off" for a line that never reported "on" belongs to the previous line.
-    if (s?.allSent && s.audioStartedAt !== null) this.completeSpeech(s);
+    if (!s?.allSent || s.audioStartedAt === null) return;
+    if (!this.stoppedEarly(s, now)) {
+      this.completeSpeech(s);
+      return;
+    }
+    // Audio can stop before the key press or interruption that caused it arrives.
+    // Wait briefly, so that a line that was cut is not counted as heard.
+    if (s.timer) clearTimeout(s.timer);
+    s.timer = setTimeout(() => this.completeSpeech(s), this.t.cutGraceMs);
+  }
+
+  private stoppedEarly(s: Speech, now: number): boolean {
+    if (s.played.length > 0) return s.played.trim().length < s.sent.trim().length * 0.95;
+    return now - (s.audioStartedAt ?? now) < s.sent.length * this.t.msPerChar * 0.5;
   }
 
   private onHardStop(): void {

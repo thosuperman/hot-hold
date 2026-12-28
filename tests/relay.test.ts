@@ -148,14 +148,29 @@ describe("simulated call", () => {
     expect(cut.text.length).toBeLessThan(50);
   });
 
+  it("does not teach a secret whose line was cut, even if audio stops before the key arrives", async () => {
+    const { dial, game } = await start();
+    const r = await dial({ msPerChar: 3 });
+    await r.until(() => r.speaking());
+    r.press();
+    await r.until(() => r.speaking() && r.lines.length === 1);
+    r.press();
+    await r.until(() => game(r).getPhase() === "hold" && r.lines.length === 3 && r.speaking(), "the leak to start");
+    r.press();
+    await r.until(() => game(r).getPhase() === "public");
+    expect(r.lines[3]!.cut).toBe(true);
+    expect(game(r).snapshot().discovered).toEqual([]);
+  });
+
   it("reacts in private to something unexpected the player said", async () => {
-    const { dial, writer } = await start();
+    const { dial, game } = await start();
     const r = await dial();
     await pastIntro(r);
     r.say("My parrot has a law degree.");
-    await r.until(() => writer.requests.some((q) => q.beat.visibility === "private"));
-    const q = writer.requests.find((x) => x.beat.visibility === "private")!;
-    expect(q.prompt).toContain("My parrot has a law degree");
+    await r.until(() => game(r).heardBy("victoria").some((l) => l.speaker === "player"));
+    r.press();
+    await r.until(() => r.lines.some((l) => l.text.includes("Are they gone")));
+    expect(r.lines.find((l) => l.text.includes("Are they gone"))!.text).toContain("My parrot has a law degree");
   });
 
   it("finishes a whole game, reads the ending and hangs up", async () => {
@@ -196,6 +211,21 @@ describe("simulated call", () => {
     await pastIntro(r);
     r.press();
     await r.until(() => game(r).snapshot().discovered.length > 0, "a discovery");
+  });
+});
+
+describe("browser test calls", () => {
+  const ask = (base: string, code: string) =>
+    fetch(`${base}/api/test/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) }).then((x) => x.status);
+
+  it("are closed unless an access code is set, and need the right one", async () => {
+    const closed = await start();
+    expect(await ask(closed.config.PUBLIC_BASE_URL, "")).toBe(404);
+    await server!.close();
+    const sid = { TWILIO_ACCOUNT_SID: "AC1", TWILIO_API_KEY: "SK1", TWILIO_API_SECRET: "test", TWILIO_TWIML_APP_SID: "AP1" };
+    const open = await start({ env: { TEST_CALL_CODE: "a-long-test-code", ...sid } });
+    expect(await ask(open.config.PUBLIC_BASE_URL, "wrong")).toBe(403);
+    expect(await ask(open.config.PUBLIC_BASE_URL, "a-long-test-code")).toBe(200);
   });
 });
 

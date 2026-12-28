@@ -431,6 +431,32 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
 
   // ---- PoC Control & Telemetry API ----
 
+  // Browser test calls. Closed without a code, because each call costs money.
+  app.post("/api/test/token", (req, res) => {
+    const expected = config.TEST_CALL_CODE;
+    if (!expected) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const digest = (v: string) => crypto.createHash("sha256").update(v).digest();
+    if (!crypto.timingSafeEqual(digest(String(req.body?.code ?? "")), digest(expected))) {
+      res.status(403).json({ error: "Wrong access code" });
+      return;
+    }
+    try {
+      res.json(telephony.createWebRtcToken({ identity: "tester" }));
+    } catch (err) {
+      logger.error("Could not create a call token", { error: String(err) });
+      res.status(503).json({ error: "Browser calls are not set up" });
+    }
+  });
+  if (config.TEST_CALL_CODE) {
+    app.get("/test", (_req, res) => res.sendFile(path.resolve(__dirname, "../public/test.html")));
+    app.get("/test/voice-sdk.js", (_req, res) =>
+      res.sendFile(path.resolve(__dirname, "../node_modules/@twilio/voice-sdk/dist/twilio.min.js"))
+    );
+  }
+
   // These routes have no login, so they stay closed unless switched on for a test session.
   app.use("/api/poc", (_req, res, next) => {
     if (config.POC_API_ENABLED || config.NODE_ENV === "test") next();

@@ -39,6 +39,11 @@ describe("output check", () => {
     expect(checkSentence(g, beat, solo.fallbackLeak)).toBe("secret");
   });
 
+  it("stops a hint at the weekend trap in front of the player", () => {
+    const g = new Game(1, 0);
+    expect(checkSentence(g, g.opening(), `I need that to last all ${g.caseFile.weekendsTrap} of them.`)).toBe("secret");
+  });
+
   it("stops invented salaries and promises", () => {
     const g = new Game(1, 0);
     const beat = g.opening();

@@ -47,6 +47,8 @@ const envSchema = z.object({
   MAX_CALLS_PER_CALLER_PER_HOUR: z.coerce.number().int().positive().default(10),
   LOG_TRANSCRIPTS: booleanString.default(false),
   RUN_REPORT_DIR: z.string().default("poc-runs"),
+  /** Opens the browser test-call page at /test. Empty keeps it closed. */
+  TEST_CALL_CODE: z.string().refine((v) => v === "" || v.length >= 12, "use at least 12 characters").default(""),
   POC_API_ENABLED: booleanString.default(false),
   MAX_CALL_DURATION_SECONDS: z.coerce.number().int().positive().default(360),
   DAILY_SPEND_CAP_USD: z.coerce.number().positive().default(25),
