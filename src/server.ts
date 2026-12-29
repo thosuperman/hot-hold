@@ -140,7 +140,11 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   app.get("/vendor/voice-sdk.js", (_req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/@twilio/voice-sdk/dist/twilio.min.js"), { maxAge: "1d" })
   );
-  app.use(express.static(path.join(ROOT, "public/site"), { maxAge: config.NODE_ENV === "production" ? "10m" : 0, extensions: ["html"] }));
+  app.use(express.static(path.join(ROOT, "public/site"), {
+      extensions: ["html"],
+      // Fonts never change. Everything else is checked each time, so a page never mixes two releases.
+      setHeaders: (res, file) => void res.set("Cache-Control", file.endsWith(".woff2") ? "public, max-age=31536000, immutable" : "no-cache")
+    }));
 
   // ---- Our own test page. Closed without a code. ----
 

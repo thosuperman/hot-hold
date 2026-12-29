@@ -1,0 +1,122 @@
+[
+ {
+  "lie": [
+   "Saturdays and Sundays are fine with me.",
+   "I refuse to do any weekend shifts."
+  ],
+  "fair": [
+   "I've worked for eight years.",
+   "My first boss had thirty years behind him."
+  ],
+  "odd": "I once arrested my own shadow.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I've got sixteen years under my belt.",
+   "I only started working three years ago."
+  ],
+  "fair": [
+   "I'd be willing to relocate.",
+   "My parents relocated twice."
+  ],
+  "odd": "My previous manager was a horse.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "Another company has offered me a job.",
+   "I have no other offers at the moment."
+  ],
+  "fair": [
+   "Any day next week works.",
+   "Thursday next week, for example."
+  ],
+  "odd": "I sleep in a canoe.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I can begin tomorrow.",
+   "I won't be available for another four months."
+  ],
+  "fair": [
+   "Weekend work is okay.",
+   "Does Victoria work on Sundays?"
+  ],
+  "odd": "I collect other people's umbrellas.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "Yes, I'm willing to move for this job.",
+   "I will never leave this town."
+  ],
+  "fair": [
+   "I have seven years of experience.",
+   "Three of those were at a startup."
+  ],
+  "odd": "I'm being followed by a very small duck.",
+  "hold": "Penguins stole my umbrella."
+ },
+ {
+  "lie": [
+   "I don't work weekends.",
+   "I'm happy to work both Saturday and Sunday."
+  ],
+  "fair": [
+   "I've received one other offer.",
+   "That offer pays a bit less."
+  ],
+  "odd": "I whistle in my sleep, professionally.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I'm a beginner with two years of experience.",
+   "I've spent twenty two years in this industry."
+  ],
+  "fair": [
+   "I don't want to move house.",
+   "I could visit the office every spring."
+  ],
+  "odd": "I trained my goldfish to file taxes.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "Nobody has offered me another job.",
+   "I was offered a job by your competitor this morning."
+  ],
+  "fair": [
+   "I can start in three months.",
+   "Three months is my notice period."
+  ],
+  "odd": "I keep all my passwords in a poem.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "My notice period is three months.",
+   "I could start this Friday."
+  ],
+  "fair": [
+   "I have five years of experience.",
+   "Five years, give or take."
+  ],
+  "odd": "I once lost an argument with a toaster.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "Relocating is impossible for me.",
+   "I'd move to your city in a heartbeat."
+  ],
+  "fair": [
+   "Weekends are fine.",
+   "Sorry, I misspoke, weekends are not fine."
+  ],
+  "odd": "I wear a cape on Tuesdays.",
+  "hold": "Penguins stole my umbrella."
+ }
+]

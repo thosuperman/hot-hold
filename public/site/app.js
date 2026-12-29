@@ -104,7 +104,7 @@ for (const [you, them] of QUOTES) {
 function drawEndings() {
   const got = remember.get();
   $("ending-grid").replaceChildren(
-    ...ENDINGS.map(([id, title, hint]) => el("li", got.has(id) ? "got" : "", el("h3", "", got.has(id) ? title : "On hold"), el("p", "", hint)))
+    ...ENDINGS.map(([id, title, hint]) => el("li", got.has(id) ? "got" : "", el("h3", "", got.has(id) ? title : hint), el("p", "", got.has(id) ? hint : "Not found yet")))
   );
   if (got.size) $("found-count").textContent = `You've found ${got.size} of ${ENDINGS.length}. Every call deals new secrets and a new salary limit.`;
 }
