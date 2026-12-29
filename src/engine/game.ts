@@ -1185,10 +1185,15 @@ export class Game {
     mayQuote: number[] = [],
     mustConvey: RegExp | null = null
   ): Beat {
+    // A joke that was set up in private is paid off before the call ends.
+    const nickname = this.nickname && !this.slipped ? this.nickname.line : null;
+    if (nickname) this.slipped = true;
     return this.beat({
       kind: "ending",
       speaker,
-      direction,
+      direction: nickname
+        ? `${direction} While they were on hold, this was said about them: "${nickname}". Call them by that nickname once, to their face, as if it were normal.`
+        : direction,
       fallback,
       maySay,
       mayQuote,

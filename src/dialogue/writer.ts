@@ -60,7 +60,7 @@ export function buildRequest(game: Game, beat: Beat, pending: HeardLine[] = []):
       ? beat.heardBy.includes(otherNpc(id))
         ? `The candidate is on hold and cannot hear you. You are talking to ${NAMES[otherNpc(id)]}.`
         : "The candidate is on hold and cannot hear you. You are alone."
-      : beat.kind === "slip"
+      : beat.kind === "slip" || beat.ending
         ? "The candidate is on the line and hears everything you say. The nickname is the only thing from the hold that may slip out."
         : "The candidate is on the line and hears everything you say. Do not hint at anything that was said while they were on hold.";
 
