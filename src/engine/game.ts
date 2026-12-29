@@ -21,7 +21,9 @@ export type EndingId =
   | "dodged_bullet"
   | "walked_out"
   | "position_filled"
-  | "busted";
+  | "busted"
+  | "new_greg"
+  | "new_horizons";
 
 export interface Ending {
   id: EndingId;
@@ -42,6 +44,8 @@ type Effect =
   | { type: "cover"; topic: Topic }
   | { type: "offer"; salary: number; weekendsFree: boolean }
   | { type: "decoy" }
+  | { type: "nickname" }
+  | { type: "bet" }
   | { type: "threat" }
   | { type: "return_from_hold" }
   | { type: "confirm" }
@@ -90,7 +94,10 @@ const INTERVIEW_QUESTIONS = [
   { ask: "ask how many years of experience they have", topic: "experience" },
   { ask: "ask whether they have other offers", topic: "other_offers" },
   { ask: "ask what salary they have in mind", topic: "salary" },
-  { ask: "ask what they would do in their first week", topic: "general" }
+  { ask: "ask what they would do in their first week", topic: "general" },
+  { ask: "ask about a time when everything went wrong and it was their fault", topic: "general" },
+  { ask: "ask why they are leaving their current job", topic: "general" },
+  { ask: "ask how their worst enemy at work would describe them", topic: "general" }
 ] as const;
 
 const FALLBACK_QUESTIONS = [
@@ -98,8 +105,14 @@ const FALLBACK_QUESTIONS = [
   "How many years have you been doing this?",
   "Are you talking to anyone else?",
   "What salary did you have in mind?",
-  "What would you do in your first week?"
+  "What would you do in your first week?",
+  "Tell me about a disaster that was entirely your fault.",
+  "Why are you leaving your current job?",
+  "How would your worst enemy at work describe you?"
 ];
+
+/** Replies that change nothing. Only these may be replaced once the reader has understood more. */
+export const SMALL_TALK: ReadonlySet<string> = new Set(["interview", "dig", "answer", "slip"]);
 
 export class Game {
   readonly caseFile: CaseFile;
@@ -122,6 +135,14 @@ export class Game {
   private readonly late: Contradiction[] = [];
   /** Set when a reader supplies the caller's facts. The word rules then stop judging them. */
   factsFromReader = false;
+
+  /** Private line in which one of them named the candidate, until it slips out in public. */
+  private nickname: { by: NpcId; line: string } | null = null;
+  private slipped = false;
+  private bet: "none" | "open" | "won" = "none";
+  private dugLast = false;
+  /** Set once Victoria has offered the candidate Greg's own job. */
+  private gregsJob = false;
 
   private holdCount = 0;
   private holdBeat = 0;
@@ -226,7 +247,20 @@ export class Game {
 
     const acts = interpretPlayer(text);
     const contradictions = this.recordPlayerActs(acts, nowMs);
+    return this.decide(text, acts, contradictions, nowMs);
+  }
 
+  /**
+   * Second look at the same sentence, with what the reader understood. Only used
+   * when the word rules took it for small talk. Returns null if nothing changes.
+   */
+  reconsider(text: string, acts: PlayerAct[], turn: number, nowMs = Date.now()): Beat[] | null {
+    if (turn !== this.turn || this.phase !== "public" || this.ending || acts.length === 0) return null;
+    const beats = this.decide(text, acts, [], nowMs);
+    return beats.length > 0 && !SMALL_TALK.has(beats[0]!.kind) ? beats : null;
+  }
+
+  private decide(text: string, acts: PlayerAct[], contradictions: Contradiction[], nowMs: number): Beat[] {
     if (this.decoyPlanted && this.caseFile.decoy.tells.test(text)) {
       this.suspicion = 100;
       return [this.bustedBeat("The candidate just repeated the fake story that you two invented while they were on hold. It proves they were listening.")];
@@ -253,8 +287,15 @@ export class Game {
       if (settled) return settled;
     }
 
+    if (acts.some((a) => a.type === "join_greg")) {
+      const leaving = this.caseFile.secrets.find((s) => s.id === "greg_leaving");
+      if (leaving && this.discovered.has(leaving.id) && !this.confronted.has(leaving.id)) return [this.elopeBeat(leaving)];
+    }
+
     const confrontation = this.tryConfront(text, acts, nowMs);
     if (confrontation) return confrontation;
+
+    if (this.bet === "open" && this.caseFile.bet.said.test(text)) return [this.betWonBeat()];
 
     const repeatedYes = this.askedToConfirm && YES.test(text.trim());
     this.askedToConfirm = false;
@@ -420,6 +461,12 @@ export class Game {
       case "confirm":
         this.pendingAccept = true;
         break;
+      case "nickname":
+        this.nickname = { by: beat.speaker, line: text };
+        break;
+      case "bet":
+        this.bet = "open";
+        break;
       case "decoy":
         this.decoyPlanted = true;
         break;
@@ -476,6 +523,8 @@ export class Game {
     if (first) queue.push(() => this.leakBeat(first));
 
     if (this.suspicion >= 40 && !this.decoyPlanted) queue.push(() => this.decoyBeat());
+    else if (this.holdCount === 1) queue.push(() => this.nicknameBeat(first));
+    else if (this.bet === "none") queue.push(() => this.betBeat());
     else queue.push(() => this.argueBeat(first));
 
     if (!this.threatDone) {
@@ -527,6 +576,66 @@ export class Game {
         heardBy: secret.solo ? [secret.leaker, "player"] : EVERYONE,
         effect: { type: "leak", secretId: secret.id }
       }
+    );
+  }
+
+  private nicknameBeat(about: Secret | undefined): Beat {
+    const speaker = about ? otherNpc(about.leaker) : "victoria";
+    return this.holdBeatOf(
+      "nickname",
+      speaker,
+      {
+        direction:
+          "Answer your colleague, then give the candidate a private nickname of two or three words, built from the oddest thing they said. Say that this is what you are calling them from now on. Two very short sentences.",
+        fallback: "Never mind that. I'm calling this one Captain Weekend."
+      },
+      { effect: { type: "nickname" } }
+    );
+  }
+
+  private slipBeat(coined: { by: NpcId; line: string }): Beat {
+    this.slipped = true;
+    return this.beat({
+      kind: "slip",
+      speaker: coined.by,
+      direction: `While the candidate was on hold you said: "${coined.line}". Now react to what they just said, but start to call them by that nickname to their face, notice halfway, and cover it up terribly. Two very short sentences.`,
+      fallback: "Thank you, Captain Week... candidate. Thank you, candidate."
+    });
+  }
+
+  private betBeat(): Beat {
+    const { phrase } = this.caseFile.bet;
+    return this.holdBeatOf(
+      "bet",
+      "greg",
+      {
+        direction: `Bet Victoria twenty dollars that this candidate will say "${phrase}" before the call ends, because they all do. Say the exact word. One short sentence.`,
+        fallback: `Twenty dollars says they use the word ${phrase} before we hang up.`
+      },
+      { mustConvey: this.caseFile.bet.said, mayQuote: [20], effect: { type: "bet" } }
+    );
+  }
+
+  private betWonBeat(): Beat {
+    this.bet = "won";
+    this.addSuspicion(5);
+    this.trust.greg = clamp(this.trust.greg + 20);
+    return this.beat({
+      kind: "bet_won",
+      speaker: "greg",
+      direction: `The candidate has just said "${this.caseFile.bet.phrase}", so you have won your secret bet with Victoria. You are overjoyed and cannot explain why. Try to hide it and fail. Do not mention the bet or money. Two very short sentences.`,
+      fallback: "Yes! Sorry. Yes. Good answer. I'm very calm."
+    });
+  }
+
+  private elopeBeat(secret: Secret): Beat {
+    this.confronted.add(secret.id);
+    return this.endingBeat(
+      "new_horizons",
+      "greg",
+      `The candidate wants to come with you, and nobody has ever wanted that. ${secret.fact} Tell Victoria the truth right now, resign, and take the candidate along. Two or three short sentences.`,
+      "Victoria, I quit. I'm leaving, and this one's coming with me.",
+      [secret.id]
     );
   }
 
@@ -655,6 +764,11 @@ export class Game {
       mayQuote: secret.id === "budget" ? [this.caseFile.salaryCeiling] : []
     });
 
+    if (secret.id === "greg_leaving") {
+      // Victoria needs a new Greg before the call is over.
+      this.gregsJob = true;
+      return [reaction, this.offerBeat(Math.max(salary, Math.min(this.offer.salary + 15, this.caseFile.salaryCeiling)), this.offer.weekendsFree, [secret.id], true)];
+    }
     if (improves || fixesWeekends) {
       return [reaction, this.offerBeat(salary, this.offer.weekendsFree || fixesWeekends, [secret.id])];
     }
@@ -717,7 +831,7 @@ export class Game {
     const { salaryOpening, salaryCeiling } = this.caseFile;
     const otherOffers = this.ledger.latest({ speaker: "player", topic: "other_offers" })?.value === true;
     const pressure =
-      0.2 * this.countConfronted("victoria") +
+      0.25 * this.countConfronted("victoria") +
       (this.confronted.has("budget") ? 0.5 : 0) +
       (otherOffers ? 0.1 : 0) +
       (this.alliedWithGreg ? 0.25 : 0) +
@@ -727,12 +841,14 @@ export class Game {
     return Math.min(salaryCeiling, Math.round(raw / 5) * 5);
   }
 
-  private offerBeat(salary: number, weekendsFree: boolean, maySay: string[] = []): Beat {
+  private offerBeat(salary: number, weekendsFree: boolean, maySay: string[] = [], gregsJob = false): Beat {
     const terms = `${salary} thousand dollars${weekendsFree ? ", and no weekend work" : ""}`;
     return this.beat({
       kind: "offer",
       speaker: "victoria",
-      direction: `Make this offer, clearly, as if it hurts: ${terms}. Say the number as "${salary} thousand". One short sentence.`,
+      direction: `${
+        gregsJob ? "You have just learned that Greg is leaving. Be furious with him for a few words, then offer the candidate his job on the spot. " : ""
+      }Make this offer, clearly, as if it hurts: ${terms}. Say the number as "${salary} thousand". One short sentence.`,
       fallback: `Fine. ${salary} thousand${weekendsFree ? ", and your weekends are your own" : ""}.`,
       mustConvey: salaryPattern(salary),
       mayQuote: [salary],
@@ -799,6 +915,16 @@ export class Game {
         `The candidate has just signed up without fixing the weekends. Welcome them, and let slip that you will see them on Saturday, and the ${this.caseFile.weekendsTrap - 1} weekends after that.${reminder} Two short sentences.`,
         `Congratulations! See you Saturday. And the ${this.caseFile.weekendsTrap - 1} weekends after that.`,
         ["weekends"]
+      );
+    }
+    if (this.gregsJob) {
+      return this.endingBeat(
+        "new_greg",
+        "victoria",
+        `The candidate has just taken Greg's job, at ${salary} thousand with free weekends. Welcome them, and call them Greg. Two short sentences.`,
+        "Welcome aboard, Greg. We don't have the budget for new name tags.",
+        ["greg_leaving"],
+        [salary]
       );
     }
     if (salary >= this.caseFile.salaryCeiling - 10) {
@@ -987,6 +1113,7 @@ export class Game {
   }
 
   private converse(acts: PlayerAct[]): Beat {
+    if (this.nickname && !this.slipped) return this.slipBeat(this.nickname);
     const question = acts.find((a) => a.type === "question" || a.type === "conditional");
     if (question) {
       const secret = this.caseFile.secrets.find((s) => s.topic === question.topic && !this.confronted.has(s.id));
@@ -1001,6 +1128,20 @@ export class Game {
           speaker === "greg" ? "Good question. I'm not allowed to answer those." : "Great question. The short answer is synergy."
       });
     }
+
+    // Something unexpected deserves a follow-up more than the next question on the list.
+    const odd = acts.every((a) => a.topic === "general") && acts.some((a) => a.quote.split(/\s+/).length >= 4);
+    if (odd && !this.dugLast) {
+      this.dugLast = true;
+      return this.beat({
+        kind: "dig",
+        speaker: acts.some((a) => a.addressedTo === "greg") ? "greg" : "victoria",
+        direction:
+          "The candidate said something you did not expect. Take it completely seriously, as if it mattered for the job, and ask one sharp follow-up question about it. Two short sentences at most.",
+        fallback: "Interesting. Go on. I'm writing that down."
+      });
+    }
+    this.dugLast = false;
 
     const i = this.questionIndex % INTERVIEW_QUESTIONS.length;
     this.questionIndex += 1;
@@ -1060,6 +1201,8 @@ export class Game {
       dodged_bullet: ["Dodged a Bullet", true, `You heard enough, and you got out. ${tally}`],
       walked_out: ["Walked Out", false, `You left without finding out why you should. ${tally}`],
       position_filled: ["Position Filled", false, `You ran out of time. ${tally}`],
+      new_greg: ["The New Greg", true, `You exposed Greg, so Victoria gave you his job. You also get his mug. ${tally}`],
+      new_horizons: ["New Horizons", true, `Greg quit on the spot and took you with him. Victoria is still on the line. ${tally}`],
       busted: ["Busted", false, `They worked out that you were listening. ${tally}`]
     };
     const [title, won, summary] = text[id];

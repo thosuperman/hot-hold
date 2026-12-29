@@ -1,8 +1,8 @@
 import { guardedSentences, withoutDelivery } from "../dialogue/guard.js";
 import type { FactReader } from "../dialogue/reader.js";
 import { buildRequest, type LineWriter } from "../dialogue/writer.js";
-import { Game, HARD_STOP_MS, type Beat, type HeardLine } from "../engine/game.js";
-import type { VoiceId } from "../engine/types.js";
+import { Game, HARD_STOP_MS, SMALL_TALK, type Beat, type HeardLine } from "../engine/game.js";
+import type { PlayerAct, VoiceId } from "../engine/types.js";
 import type { Inbound, Interruptible, Outbound } from "./protocol.js";
 import type { RunTelemetry } from "./telemetry.js";
 
@@ -39,6 +39,8 @@ export interface Timings {
   resumeAfterMs: number;
   /** After the last word was reported as played, how long to wait for the end of speech. */
   playedMarginMs: number;
+  /** The longest that small talk waits for the reader before it is spoken. */
+  readerWaitMs: number;
 }
 
 export const DEFAULT_TIMINGS: Timings = {
@@ -51,7 +53,8 @@ export const DEFAULT_TIMINGS: Timings = {
   keyDebounceMs: 250,
   cutGraceMs: 300,
   resumeAfterMs: 1_200,
-  playedMarginMs: 800
+  playedMarginMs: 800,
+  readerWaitMs: 900
 };
 
 export const INTRO =
@@ -145,6 +148,8 @@ export class CallSession {
   private promptAt: number | null = null;
   private quietFrom: number | null = null;
   private cutAt: number | null = null;
+  /** Resolves when the reader has answered, or has taken too long. */
+  private gate: Promise<unknown> | null = null;
   private bargeAt: number | null = null;
   private audioEndedAt: number | null = null;
 
@@ -264,38 +269,43 @@ export class CallSession {
     this.keyAt = null; // The reply answers the caller, not the key.
     const question = this.reader ? this.game.lastPublicLine() : undefined;
     const beats = this.game.onPlayer(text);
+    const reading = question === undefined ? null : this.readCloser(text, question, beats);
+    // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
+    this.gate = reading && isSmallTalk(beats) ? Promise.race([reading, pause(this.t.readerWaitMs)]) : null;
     void this.run((gen) => this.speakBeats(beats, gen));
-    if (question !== undefined) void this.readFacts(text, question, beats);
     const opener = this.game.previewHoldOpener();
     if (opener) this.prepare(opener);
   }
 
   /**
    * Reads the sentence again, more carefully, while the reply is being written.
-   * If that reveals a contradiction before the reply is heard, the reply becomes
-   * the accusation. Otherwise it is raised on the next turn.
+   * If small talk turns out to mean something, a better reply replaces it before
+   * anything is heard. A contradiction found too late is raised on the next turn.
    */
-  private async readFacts(text: string, question: string | null, beats: Beat[]): Promise<void> {
+  private async readCloser(text: string, question: string | null, beats: Beat[]): Promise<void> {
     const turn = this.game.currentTurn();
     const gen = this.generation;
     const startedAt = Date.now();
+    let acts: PlayerAct[];
     try {
-      const facts = await this.reader!.read(text, question, AbortSignal.timeout(4_000));
+      const reading = await this.reader!.read(text, question, AbortSignal.timeout(4_000));
+      acts = reading.acts;
       this.telemetry.time("factReadMs", Date.now() - startedAt);
-      if (this.closed || !this.game.addFacts(facts, turn)) return;
+      if (this.closed) return;
+      this.game.addFacts(reading.facts, turn);
     } catch {
       this.telemetry.count("factReadFailures");
       return;
     }
-    const plainReply = beats.length === 1 && beats[0]!.kind === "interview";
-    if (!plainReply || gen !== this.generation || !this.speech || this.speech.firstSentAt !== null) return;
-    const beat = this.game.callOutLate();
-    if (!beat) return;
+    if (!isSmallTalk(beats) || gen !== this.generation || !this.speech || this.speech.firstSentAt !== null) return;
+    const accusation = this.game.callOutLate();
+    const better = accusation ? [accusation] : this.game.reconsider(text, acts, turn);
+    if (!better) return;
     this.telemetry.count("repliesReplaced");
     const promptAt = this.promptAt;
     this.takeFloor();
     this.promptAt = promptAt;
-    void this.run((g) => this.speakBeats([beat], g));
+    void this.run((g) => this.speakBeats(better, g));
   }
 
   private onKey(digit: string): void {
@@ -559,6 +569,10 @@ export class CallSession {
     this.speech = s;
 
     for await (const sentence of sentences) {
+      if (s.firstSentAt === null && beat && this.gate) {
+        await this.gate;
+        this.gate = null;
+      }
       if (gen !== this.generation || this.closed) return false;
       if (s.firstSentAt === null) {
         s.firstSentAt = Date.now();
@@ -703,6 +717,14 @@ export class CallSession {
     this.close();
     this.onFinished();
   }
+}
+
+function isSmallTalk(beats: Beat[]): boolean {
+  return beats.length === 1 && SMALL_TALK.has(beats[0]!.kind);
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 function lineKey(beat: Beat): string {

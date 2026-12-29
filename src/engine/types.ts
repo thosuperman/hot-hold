@@ -16,6 +16,8 @@ export type Topic =
   | "backup_candidate"
   | "product"
   | "greg_leaving"
+  | "office"
+  | "victoria_past"
   | "experience"
   | "other_offers"
   | "start_date"
@@ -75,7 +77,9 @@ export type PlayerActType =
   | "insult"
   | "leave"
   | "admit_listening"
-  | "offer_to_help";
+  | "offer_to_help"
+  /** Asks to go along with Greg. */
+  | "join_greg";
 
 /** One interpreted thing the player did with a sentence. */
 export interface PlayerAct {

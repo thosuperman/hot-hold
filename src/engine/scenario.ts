@@ -69,24 +69,42 @@ export interface CaseFile {
   /** What Victoria does if the player leaves them alone too long. */
   threat: { id: "backup_candidate" | "cut_salary"; plan: string; done: string };
   decoy: Decoy;
+  /** Greg privately bets that the candidate will say this. */
+  bet: Bet;
 }
+
+export interface Bet {
+  phrase: string;
+  said: RegExp;
+}
+
+const BETS: readonly Bet[] = [
+  { phrase: "perfectionist", said: /perfectionis/i },
+  { phrase: "passionate", said: /\bpassion/i },
+  { phrase: "team player", said: /team.?player/i },
+  { phrase: "synergy", said: /synerg/i },
+  { phrase: "rockstar", said: /rock.?star/i }
+];
 
 const VICTORIA_MOTIVES = [
   "Your bonus depends on filling this chair by Friday.",
   "You told the board this role was filled two weeks ago. It was not.",
-  "You are up for promotion and cannot have another failed hire on your record."
+  "You are up for promotion and cannot have another failed hire on your record.",
+  "You promised your own boss that this candidate already said yes."
 ] as const;
 
 const GREG_MOTIVES = [
   "You want someone who can really share the load, because you have not slept properly in months.",
   "You want to protect your team from another hire who quits in a month.",
-  "You feel guilty about how the last hire was treated and would like to be honest this time."
+  "You feel guilty about how the last hire was treated and would like to be honest this time.",
+  "You have been doing two people's jobs since spring, and you talk to the office plant about it."
 ] as const;
 
 const RELATIONSHIPS = [
   "Victoria once took credit for Greg's work at the company offsite. Neither has mentioned it since.",
   "Greg knows Victoria cannot read a spreadsheet. Victoria knows that Greg knows.",
-  "They used to be friends. Then came the holiday party karaoke incident."
+  "They used to be friends. Then came the holiday party karaoke incident.",
+  "Victoria still thinks Greg's name is short for Gregory. It is just Greg. He gave up correcting her."
 ] as const;
 
 const DECOYS: readonly Decoy[] = [
@@ -101,6 +119,14 @@ const DECOYS: readonly Decoy[] = [
   {
     text: "the dress code is changing to capes",
     tells: /\bcapes?\b/i
+  },
+  {
+    text: "the coffee machine now needs a password",
+    tells: /coffee.{0,30}password|password.{0,30}coffee/i
+  },
+  {
+    text: "Fridays are going to be silent, no talking at all",
+    tells: /silent friday|fridays?.{0,25}(silent|silence|no talking)/i
   }
 ];
 
@@ -123,6 +149,14 @@ export function createCase(seed: number): CaseFile {
   const product = pick(rng, [
     { what: "the artificial intelligence product is just Greg typing the answers", tells: /greg.{0,20}typ|typ\w+.{0,20}(answers|repl)/i },
     { what: "the product demo is a slideshow, and there is no product", tells: /slide ?show|no (actual |real )?product/i }
+  ]);
+  const office = pick(rng, [
+    { what: "the office is a storage unit behind a gym", tells: /storage unit|behind a gym/i },
+    { what: "the office is an aquarium that went bankrupt, and some of the fish are still there", tells: /aquarium|\bfish\b/i }
+  ]);
+  const past = pick(rng, [
+    { what: "Victoria's business degree came from a three-day course on a cruise ship", tells: /cruise/i },
+    { what: "Victoria's last company was a pyramid scheme that sold candles", tells: /pyramid|candles?/i }
   ]);
   const newJob = pick(rng, [
     { what: "a bakery", tells: /baker/i },
@@ -205,6 +239,32 @@ export function createCase(seed: number): CaseFile {
       hurts: "victoria"
     },
     {
+      id: "office",
+      topic: "office",
+      label: capitalise(office.what),
+      owners: ["victoria", "greg"],
+      leaker: "greg",
+      solo: false,
+      fact: `The truth about the workplace: ${office.what}.`,
+      fallbackLeak: `Somebody has to tell them that ${office.what}.`,
+      tells: office.tells,
+      coverStory: "Our headquarters is modern, open and full of natural light.",
+      hurts: "victoria"
+    },
+    {
+      id: "victoria_past",
+      topic: "victoria_past",
+      label: past.what,
+      owners: ["victoria", "greg"],
+      leaker: "greg",
+      solo: false,
+      fact: `${past.what}.`,
+      fallbackLeak: `At least they haven't found out that ${past.what}.`,
+      tells: past.tells,
+      coverStory: "Victoria has an outstanding academic and professional record.",
+      hurts: "victoria"
+    },
+    {
       id: "greg_leaving",
       topic: "greg_leaving",
       label: `Greg is leaving for ${newJob.what}`,
@@ -240,7 +300,8 @@ export function createCase(seed: number): CaseFile {
             plan: "If they stay on hold much longer, you will knock ten thousand off the offer for wasting your time.",
             done: "You have just taken ten thousand off the offer because they kept you waiting."
           },
-    decoy: pick(rng, DECOYS)
+    decoy: pick(rng, DECOYS),
+    bet: pick(rng, BETS)
   };
 }
 

@@ -57,6 +57,7 @@ const envSchema = z.object({
   TEST_CALL_CODE: z.string().refine((v) => v === "" || v.length >= 12, "use at least 12 characters").default(""),
   POC_API_ENABLED: booleanString.default(false),
   MAX_CALL_DURATION_SECONDS: z.coerce.number().int().positive().default(360),
+  DEEPGRAM_API_KEY: z.string().default(""),
   DAILY_SPEND_CAP_USD: z.coerce.number().positive().default(25),
   ESTIMATED_COST_PER_MIN_PSTN_USD: z.coerce.number().positive().default(0.0835),
   ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.079),

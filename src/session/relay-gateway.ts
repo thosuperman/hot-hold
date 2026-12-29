@@ -5,6 +5,7 @@ import twilio from "twilio";
 import type { WebSocket, WebSocketServer } from "ws";
 import { toWebSocketBaseUrl, type AppConfig } from "../config.js";
 import { AnthropicReader, type FactReader } from "../dialogue/reader.js";
+import type { DeepgramVoice } from "../telephony/deepgram-voice.js";
 import { AnthropicWriter, ScriptedWriter, type LineWriter } from "../dialogue/writer.js";
 import { Game } from "../engine/game.js";
 import type { SessionGuardrails } from "../game/state-machine.js";
@@ -63,6 +64,7 @@ export function createRelayGateway(deps: {
   guardrails: SessionGuardrails;
   writer?: LineWriter;
   reader?: FactReader;
+  deepgram?: DeepgramVoice;
   timings?: Partial<Timings>;
   seed?: () => number;
 }): RelayGateway {
@@ -222,7 +224,26 @@ export function createRelayGateway(deps: {
   }
 
   function bindProbe(ws: WebSocket, call: ActiveCall): void {
-    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`, call.cut);
+    const sentences = [
+      "Oh, great, you're back.",
+      "So, how do you feel about working weekends?",
+      "Greg, did they just say they speak fluent dolphin?",
+      "Okay, wait, a minute ago you said you could start on Monday."
+    ];
+    const compare = call.cut === "voices" && deps.deepgram?.ready
+      ? {
+          next: (n: number) => {
+            if (n >= 24) return null;
+            const text = sentences[Math.floor(n / 3) % 4]!;
+            const tts = deps.deepgram!;
+            if (n % 3 === 0) return { label: "elevenlabs", message: { type: "text" as const, token: text, last: true } };
+            const format = n % 3 === 1 ? ("wav" as const) : ("mp3" as const);
+            return { label: `deepgram ${format}`, message: { type: "play" as const, source: tts.urlFor(text, "aura-2-pandora-en", format), loop: 1, preemptible: true } };
+          },
+          record: (label: string, ms: number) => logger.info("voice trial", { label, ms, deepgram: deps.deepgram!.timings.at(-1) })
+        }
+      : undefined;
+    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`, call.cut, compare);
     call.onVoice = () => {
       logger.info("probe event", { call: call.sessionId, type: "voice" });
       probe.onVoice();

@@ -66,3 +66,36 @@ export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
   ["I'm a very honest person.", "I'm not always honest."],
   ["I love my current job.", "I hate meetings."]
 ];
+
+export const INTENTS: ReadonlyArray<readonly [string, string | null]> = [
+  ["So how many Saturdays are we actually talking about here?", "asks weekends"],
+  ["What's the catch with the on-call thing?", "asks weekends"],
+  ["I have a feeling the board gave you more room than that.", "asks salary"],
+  ["What really became of the person before me?", "asks last_engineer"],
+  ["Who else are you considering?", "asks backup_candidate"],
+  ["Is there an actual product or is it smoke and mirrors?", "asks product"],
+  ["Where exactly would I be sitting? Is it a proper building?", "asks office"],
+  ["Victoria, where did you study, exactly?", "asks victoria_past"],
+  ["Greg, are you planning on sticking around?", "asks greg_leaving"],
+  ["You know what, you've convinced me, I'm on board.", "accept"],
+  ["Fine, you've got yourself an engineer.", "accept"],
+  ["Alright, send me the contract.", "accept"],
+  ["This isn't for me, take care.", "leave"],
+  ["I think we're finished here.", "leave"],
+  ["My Saturdays stay mine or there's nothing to discuss.", "demand weekends"],
+  ["That number needs to be a lot bigger.", "demand salary"],
+  ["Bump it to one seventy and we can talk.", "demand salary"],
+  ["Greg, take me along when you go.", "join_greg"],
+  ["Greg, mate, you sound worn out, are you okay? You're doing great.", "support"],
+  ["Honestly Greg is the only sensible person on this call.", "support"],
+  ["You two are a joke.", "insult"],
+  ["I'd spend the first week reading the code.", null],
+  ["I once dropped a server down some stairs.", null],
+  ["My current team is being shut down.", null],
+  ["I play the trombone.", null],
+  ["I'd say my weakness is that I care too much.", null],
+  ["Because I like solving hard problems.", null],
+  ["They'd say I'm stubborn.", null],
+  ["I have ten years of experience.", null],
+  ["Good morning, nice to meet you both.", null]
+];

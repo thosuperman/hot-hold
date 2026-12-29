@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { DeepgramVoice } from "./telephony/deepgram-voice.js";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ConferenceMuteAdapter } from "./audio-routing/conference-mute-adapter.js";
 import {
@@ -87,7 +88,8 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
     costPerMinWebRtcUsd: config.ESTIMATED_COST_PER_MIN_WEBRTC_USD
   });
 
-  const relay = createRelayGateway({ config, logger, guardrails, ...deps.relay });
+  const deepgram = new DeepgramVoice(config.DEEPGRAM_API_KEY, config.PUBLIC_BASE_URL.replace(/\/+$/, ""));
+  const relay = createRelayGateway({ config, logger, guardrails, deepgram, ...deps.relay });
 
   let orchestratorRef: NpcOrchestrator | null = null;
 
@@ -177,6 +179,10 @@ export function createHotHoldServer(deps: ServerDependencies): HotHoldServer {
   app.use("/poc", express.static(publicPocDir));
 
   const twilioSigMiddleware = createTwilioSignatureMiddleware(config);
+
+  app.get("/audio/line/:file", (req, res) => {
+    void deepgram.serve(String(req.params.file).split(".")[0]!, res);
+  });
 
   app.get("/health", (_req, res) => {
     res.json({

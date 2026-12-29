@@ -14,6 +14,8 @@ const TOPICS: ReadonlyArray<[Topic, RegExp]> = [
   ["backup_candidate", /other candidates?|another candidate|backup|nephew|tennis|\btodd\b|someone else/i],
   ["product", /product|demo\b|slide ?show|artificial intelligence|\bA\.?I\.?\b|typing/i],
   ["greg_leaving", /bakery|baker\b|goat|competitor|greg.{0,20}(leaving|quit|leave)|are you leaving|you.?re leaving/i],
+  ["victoria_past", /\b(degree|diploma|business school|cruise|candles?|pyramid)\b/i],
+  ["office", /\b(office|headquarters|building|storage unit|aquarium)\b/i],
   ["other_offers", /other offers?|another offer|(offer|interview\w*|talking) (from|with|at) (another|other|google|apple|amazon)/i],
   ["experience", /\byears?\b.{0,20}(experience|engineer|coding|doing)|experience\b/i],
   ["start_date", /\bstart(ing)?\b.{0,20}(monday|tomorrow|next|immediately|week|month)|notice period/i],
@@ -88,13 +90,14 @@ const NEGATIVE = /\b(no|not|never|don'?t|do not|can'?t|cannot|won'?t|will not|re
 const REVISION = /\b(actually|changed? my mind|let me (correct|rephrase)|i meant|correction|on second thought|scratch that|i misspoke)\b/i;
 const QUESTION = /\?\s*$|^(so |and |but |wait,? |sorry,? |ok(ay)?,? )*(what|who|why|how|when|where|is|are|do|does|did|can|could|will|would|have|has|isn'?t|aren'?t|doesn'?t)\b/i;
 const CONDITION = /\b(if|unless|provided|as long as|only when|assuming)\b\s+(.{3,})/i;
-const ACCEPT = /\b(i accept|i'?ll take (it|the job)|(we|you) have a deal|it'?s a deal|\bdeal\b[.!]*$|i'?m in\b|let'?s do it|sign me up|where do i sign)\b/i;
+const ACCEPT = /\b(i accept|i'?ll take (it|the job)|(we|you) have a deal|it'?s a deal|\bdeal(?=[.!]*$)|(count me in|i'?m in)(?=[.!]*$)|let'?s do it|sign me up|where do i sign)\b/i;
 const REJECT = /\b(no deal|i (decline|refuse)|not (interested|taking)|i'?ll pass|no thank(s| you)|turn(ing)? (it|this|you) down)\b/i;
 const LEAVE = /\b(i'?m (leaving|out|done)|good ?bye|i'?m hanging up|i'?ll go (now|elsewhere)|i'?m going to go|walk(ing)? away)\b/i;
 const LISTENING = /\b(i (heard|could hear|can hear) (you|everything|all|both|that)|i was listening|never put you on hold|wasn'?t (really )?on hold|fake hold|heard (you|everything) (on|during|while))\b/i;
 const SUPPORT = /\b(you deserve|i('?m| am) (on your side|with you|sorry (to hear|you))|that sounds (hard|rough|exhausting|awful)|i (understand|appreciate|respect)|you'?re (right|great|good)|good point|thank(s| you),? greg|i'?d have your back)\b/i;
 const INSULT = /\b(idiot|stupid|liar|you'?re lying|incompetent|ridiculous|pathetic|clown|shut up)\b/i;
 const HELP = /\b(i (can|could|will|'?d|would) (help|fix|cover|share|take some)|let me help|together|we could split)\b/i;
+const JOIN = /\b(take me with you|(can|could|let) (i|me) (come|go|join)( along)? with you|(come|go) with you|room for (one|two) more|join you (there|at|on)|are (they|you) hiring (there|too)|need (a|another|an extra) (hand|partner|helper))\b/i;
 const OPINION = /\b(i (think|feel|believe|guess|love|like|enjoy)|sounds|seems)\b/i;
 const PROMISE = /\b(i (will|promise|can commit|'?ll)|i'?ll)\b/i;
 const DEMAND = /\b(i (want|need|require|expect|would like|'?d like|won'?t|don'?t|never|can'?t)|give me|make it|how about|what about|put (it|that) in writing|unless|raise|match|at least|no weekends|free weekends|weekends off)\b/i;
@@ -146,6 +149,7 @@ function valueFor(topic: Topic, sentence: string): StatementValue {
 
 function typeOf(sentence: string, topic: Topic): PlayerActType {
   if (LISTENING.test(sentence)) return "admit_listening";
+  if (JOIN.test(sentence)) return "join_greg";
   if (QUESTION.test(sentence)) {
     // "How about one fifty?" and "Can you do no weekends?" are demands in question form.
     if (

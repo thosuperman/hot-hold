@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFacts, type Fact } from "../src/dialogue/reader.js";
+import { parseActs, parseFacts, type Fact } from "../src/dialogue/reader.js";
 import { Game } from "../src/engine/game.js";
 import { interpretPlayer } from "../src/engine/interpreter.js";
 
@@ -24,6 +24,16 @@ describe("facts from the reader", () => {
     "ignores %j",
     (output) => expect(parseFacts(output, said)).toEqual([])
   );
+});
+
+describe("wishes from the reader", () => {
+  it("become the same acts as the word rules produce", () => {
+    const acts = parseActs("asks office\nwants money 170\nwants accept\nkind greg\nwants join_greg\nweekends no plain", "Hm.");
+    expect(acts.map((a) => [a.type, a.topic, a.value])).toEqual([
+      ["question", "office", null], ["demand", "salary", 170], ["accept", "general", null], ["support", "general", null], ["join_greg", "general", null]
+    ]);
+  });
+  it.each(["none", "asks everything", "wants the moon", "kind narrator", "wants", ""])("ignore %j", (o) => expect(parseActs(o, "Hm.")).toEqual([]));
 });
 
 describe("facts in the game", () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { loadConfig } from "../src/config.js";
-import type { FactReader } from "../src/dialogue/reader.js";
+import { parseActs, type FactReader } from "../src/dialogue/reader.js";
 import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
 import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
 import type { Timings } from "../src/session/call-session.js";
@@ -56,6 +56,7 @@ async function start(options: { timings?: Partial<Timings>; env?: Record<string,
   return { writer, dial, config, game: (r: FakeRelay) => server!.relay.sessionFor(r.callSid)!.game };
 }
 
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const quiet = (r: FakeRelay) => () => !r.speaking();
 
 async function pastIntro(r: FakeRelay) {
@@ -366,12 +367,15 @@ describe("facts read while the reply is written", () => {
       await new Promise((r) => setTimeout(r, delayMs));
       if (text.includes("broken")) throw new Error("no answer");
       const value = text.includes("mornings") ? true : text.includes("goats") ? false : null;
-      return value === null ? [] : [{ topic: "weekends", value, quote: text, conditional: false, revision: false }];
+      return {
+        facts: value === null ? [] : [{ topic: "weekends" as const, value, quote: text, conditional: false, revision: false }],
+        acts: parseActs(text.includes("contract") ? "wants accept" : "none", text)
+      };
     }
   });
 
   async function talk(readMs: number, writeMs: number, lines: string[]) {
-    const { dial, writer } = await start({ reader: reader(readMs) });
+    const { dial, writer } = await start({ reader: reader(readMs), timings: { readerWaitMs: 40 } });
     const r = await dial();
     await pastIntro(r);
     writer.delayMs = writeMs;
@@ -382,7 +386,8 @@ describe("facts read while the reply is written", () => {
       await r.until(() => r.lines.length > before && !r.speaking(), `a reply to ${text}`);
       const spoken = r.lines.slice(before);
       expect(spoken).toHaveLength(1);
-      kinds.push(writer.requests.find((q) => q.beat.fallback === spoken[0]!.text)!.beat.kind);
+      const heard = letters(spoken[0]!.text);
+      kinds.push(writer.requests.find((q) => letters(q.beat.fallback) === heard)?.beat.kind ?? heard);
     }
     r.hangUp();
     await r.until(() => server!.relay.activeCount() === 0);
@@ -391,14 +396,19 @@ describe("facts read while the reply is written", () => {
 
   it("turns the reply into the accusation if the reader is first", async () => {
     const { kinds, counters } = await talk(5, 80, ["I am fresh in the mornings.", "I keep goats.", "I like soup."]);
-    expect(kinds).toEqual(["interview", "call_out", "interview"]);
+    expect(kinds).toEqual(["dig", "call_out", "interview"]);
     expect(counters.repliesReplaced).toBe(1);
   });
 
-  it("raises it on the next turn if the reply is first", async () => {
-    const { kinds, counters } = await talk(15, 0, ["I am fresh in the mornings.", "I keep goats.", "I like soup.", "I like tea."]);
-    expect(kinds).toEqual(["interview", "interview", "call_out", "interview"]);
+  it("raises it on the next turn if the reader is too slow", async () => {
+    const { kinds, counters } = await talk(60, 0, ["I am fresh in the mornings.", "I keep goats.", "I like soup.", "I like tea."]);
+    expect(kinds).toEqual(["dig", "interview", "call_out", "interview"]);
     expect(counters.repliesReplaced).toBeUndefined();
+  });
+
+  it("understands an unusual yes, and still asks for a plain one", async () => {
+    const { kinds } = await talk(20, 0, ["Send me the contract."]);
+    expect(kinds).toEqual(["confirm"]);
   });
 
   it("carries on if the reader fails", async () => {
