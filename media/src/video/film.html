@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Hot Hold demo video</title>
+<!-- One frame of the demo video at any moment. render.mjs calls seek(t) and photographs the page. -->
+<link rel="stylesheet" href="/public/site/style.css">
+<style>
+html,body{margin:0;background:#1d1838;width:1920px;height:1080px;overflow:hidden}
+*,*::before,*::after{animation:none!important;transition:none!important}
+#stage,#cards,#over{position:absolute;inset:0;overflow:hidden}
+/* The call: the app as it was captured, in its own 1280 by 720 units. */
+#cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+#cam canvas{position:absolute;inset:0;width:1280px;height:720px}
+/* Captions timed to the voices. The box covers the page's own caption, which waits until each clause has been played. */
+.said{position:absolute;left:94px;top:84px;width:760px;height:156px;border-radius:20px;padding:17px 24px;font:600 31px/1.27 "Instrument Sans";box-sizing:border-box;text-wrap:pretty;background:#fff;color:#1d1838}
+.said.private{background:#1a0730;color:#ffe9dc}.said.caller{background:#1d1838;color:#fff}
+.said b{display:block;font-size:18px;font-weight:700;color:#c02c17;margin-bottom:3px}.said.private b{color:#ff9d8c}.said.caller b{color:#ffd84d}
+.ring{position:absolute;left:106px;top:637px;width:0;height:0}
+.ring i{position:absolute;border:10px solid #ff4b33;border-radius:50%;translate:-50% -50%}
+.note{position:absolute;left:1330px;top:150px;width:530px;box-sizing:border-box;padding:32px 36px 30px;border-radius:28px;background:#ff4b33;color:#fff;font:900 46px/1.06 Anybody;text-wrap:balance;transform-origin:0 0}
+.note small{display:block;margin-top:14px;font:600 28px/1.34 "Instrument Sans";text-wrap:pretty}
+.card{position:absolute;inset:0;overflow:hidden;box-sizing:border-box}
+.card h1{font:900 104px/.96 Anybody;font-stretch:112%;margin:0;letter-spacing:-.02em;text-wrap:balance}
+.dark{background:#32104a;color:#ffe9dc}.sky{background:#8fd0f2;color:#1d1838}
+.half{position:absolute;top:0;bottom:0;width:960px;overflow:hidden;background:var(--bg)}
+.half .scene{position:absolute;left:0;top:130px;width:1920px;height:950px}
+.big{position:absolute;left:96px;top:84px;background:#ff4b33;color:#fff;font:900 176px/1 Anybody;font-stretch:112%;padding:.2em .24em .12em;border-radius:.16em;white-space:nowrap;transform-origin:20% 50%}
+.tag{position:absolute;background:#fff;color:#1d1838;border-radius:30px;padding:28px 38px;font:900 58px/1.06 Anybody;text-wrap:balance}
+.g{position:absolute;left:96px;right:96px;top:380px;display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
+.g div{height:270px;border-radius:26px;padding:26px;box-sizing:border-box;font:900 40px/1.04 Anybody;background:#4a1a68;color:#ffe9dc;display:flex;flex-direction:column;justify-content:space-between}
+.g .w{background:#ffd84d;color:#1d1838}.g .n{background:#ff4b33;color:#fff}.g small{font:600 26px/1.25 "Instrument Sans"}
+.lane{position:absolute;box-sizing:border-box;border-radius:28px;padding:30px 32px;font:600 29px/1.32 "Instrument Sans"}
+.lane h2{font:900 44px/1 Anybody;font-stretch:100%!important;margin:0 0 14px}
+.wires{position:absolute;inset:0;width:1920px;height:1080px}.wires path{fill:none;stroke:#1d1838;stroke-width:8;stroke-linecap:round}
+.wipe{position:absolute;top:0;bottom:0;width:2300px;background:#ff4b33;transform:skewX(-8deg)}
+</style></head><body><div id="stage"><div id="cam"><canvas id="shot" width="2560" height="1440"></canvas><div class="said" id="said"><b></b><span></span></div><div class="ring" id="ring"><i></i><i></i></div></div></div><div id="cards"></div><div id="over"></div>
+<script type="module">
+import { scene } from "/public/site/scene.js";
+const $=(i)=>document.getElementById(i), clamp=(x)=>Math.max(0,Math.min(1,x)), out=(x)=>1-(1-clamp(x))**3, io=(x)=>{x=clamp(x);return x*x*(3-2*x);};
+const pop=(x)=>{x=clamp(x);const c=1.4;return 1+(c+1)*(x-1)**3+c*(x-1)**2;};
+const film=await (await fetch("/film.json")).json();
+const palette=(el,m)=>{const s=[...document.styleSheets].flatMap(x=>{try{return [...x.cssRules]}catch{return []}}).find(r=>r.selectorText===`body[data-mode="${m}"]`||r.selectorText===`body[data-mode=${m}]`);for(const p of s.style)el.style.setProperty(p,s.style.getPropertyValue(p));};
+const E=[["The Dream Offer","Everything they had","w"],["A Fair Deal","Good, not great","w"],["Mutiny","Somebody snaps","w"],["The New Greg","A vacancy opens up","w"],["New Horizons","Two leave, one stays","w"],["Dodged a Bullet","You heard enough","w"],["The Trap","You said yes too soon",""],["Busted","They caught you",""],["Walked Out","And you'll never know why",""],["Position Filled","Too slow",""]];
+const room=()=>`<div class="half" style="left:0" data-mode="pub">${scene("")}</div><div class="half" style="left:960px" data-mode="prv">${scene("").replace('<svg','<svg style="left:-960px"')}</div>`;
+// Each card gets its markup once, then moves with u, the seconds since it began.
+const CARDS={
+  title:{html:()=>`${room()}<div class="big">Hot Hold</div><div class="tag" id="t1" style="left:96px;bottom:72px;white-space:nowrap">Never trust the hold music.</div>`,
+    move(el,u){el.querySelector(".big").style.transform=`scale(${pop(u/.45)}) rotate(${-2*(1-out(u/.6))}deg)`;const t=el.querySelector("#t1");t.style.transform=`translateY(${(1-pop((u-.45)/.45))*260}px)`;}},
+  endings:{html:(c)=>`<div class="card dark" style="padding:92px 96px"><h1 style="font-size:88px">Ten endings.<br>New secrets on every call.</h1><div class="g">${E.map(([a,b,k])=>`<div class="${a===c.seen?"n":k}"><span>${a}</span><small>${a===c.seen?"You just saw it":b}</small></div>`).join("")}</div></div>`,
+    move(el,u){el.querySelectorAll(".g div").forEach((d,i)=>{const x=(u-.25-i*.09)/.4;d.style.transform=`translateY(${(1-pop(x))*130}px) scale(${.8+.2*out(x)})`;d.style.opacity=out(x*2);});}},
+  how:{html:()=>{const L=(k,x,y,w,h,bg,fg,t,p)=>`<div class="lane" data-k="${k}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};color:${fg}"><h2>${t}</h2>${p}</div>`;
+    return `<div class="card" style="background:#fff;color:#1d1838"><h1 style="position:absolute;left:96px;top:70px;font-size:92px">One call, two rooms</h1><svg class="wires"><path d="M438 392H560"/><path d="M1090 392H1210"/><path d="M1516 590V650"/><path d="M1210 830H1090"/></svg>
+    ${L(0,96,240,342,310,"#8fd0f2","#1d1838","The caller","A browser call or a phone call. Speech, and the star key.")}
+    ${L(1,560,240,530,310,"#ff4b33","#fff","Twilio","ConversationRelay hears, speaks in three voices and reads the star key. Media Streams spots interruptions sooner.")}
+    ${L(2,1210,240,614,350,"#32104a","#ffe9dc","The gate","On hold, the caller's speech is dropped before anything reads it. The characters talk to each other instead.")}
+    ${L(3,1210,650,614,350,"#ffd84d","#1d1838","The rules: plain code","Who heard what. Every secret, offer, promise and lie. The ten endings.")}
+    ${L(4,560,650,530,350,"#8fd0f2","#1d1838","The words: AI","Victoria and Greg are prompted apart. Each knows only what they heard. Every line is checked before it is spoken.")}</div>`;},
+    move(el,u,c){const at=c.steps??[0,2.6,6,9,11.5];el.querySelectorAll(".lane").forEach((d,i)=>{const x=(u-at[i])/.45;d.style.transform=`scale(${.7+.3*pop(x)})`;d.style.opacity=out(x*2);});el.querySelectorAll("path").forEach((p,i)=>{const n=p.getTotalLength();p.style.strokeDasharray=n;p.style.strokeDashoffset=n*(1-out((u-at[i+1]+.15)/.4));p.style.opacity=u>at[i+1]-.15?1:0;});}},
+  close:{html:()=>`${room()}<div class="big">Hot Hold</div><div class="tag" id="t1" style="left:96px;bottom:72px;font-size:50px;white-space:nowrap">Never trust the hold music.</div><div class="tag" id="t2" style="right:96px;bottom:72px;background:#ff4b33;color:#fff;font-size:50px;white-space:nowrap">hothold.hayaix.tech</div>`,
+    move(el,u){el.querySelector(".big").style.transform=`scale(${pop(u/.45)})`;el.querySelector("#t1").style.transform=`translateY(${(1-pop((u-.35)/.45))*260}px)`;el.querySelector("#t2").style.transform=`translateY(${(1-pop((u-.8)/.45))*240}px)`;}}
+};
+for(const s of film.parts.filter(p=>p.card)){const d=document.createElement("div");d.className="card";d.innerHTML=CARDS[s.card].html(s);d.hidden=true;$("cards").append(d);d.querySelectorAll("[data-mode]").forEach(e=>palette(e,e.dataset.mode));s.el=d;}
+const NOTES=film.notes.map(n=>{const d=document.createElement("div");d.className="note";d.innerHTML=`${n.title}${n.text?`<small>${n.text}</small>`:""}`;$("over").append(d);return d;});
+const wipe=document.createElement("div");wipe.className="wipe";$("over").append(wipe);
+await document.fonts.ready;await Promise.all(["900 40px Anybody","600 25px 'Instrument Sans'","700 25px 'Instrument Sans'"].map(f=>document.fonts.load(f)));
+const pen=$("shot").getContext("2d");let shown="";
+const frameAt=(t)=>{const f=film.frames;let a=0,b=f.length-1;while(a<b){const m=(a+b+1)>>1;if(f[m][0]<=t)a=m;else b=m-1;}return f[a][1];};
+window.length=film.length;
+window.seek=async(t)=>{
+  const part=film.parts.find(p=>t>=p.at&&t<p.at+p.d)??film.parts.at(-1);
+  for(const p of film.parts)if(p.el)p.el.hidden=p!==part;
+  $("stage").hidden=Boolean(part.card);
+  if(part.card)CARDS[part.card].move(part.el,t-part.at,part);
+  else{
+    const T=part.from+(t-part.at);
+    // The page can show a line later than it is heard. lead brings the picture back in step, and fades out over the part.
+    const name=frameAt(part.picture!==undefined&&T>=(part.pictureFrom??0)?part.picture+T-(part.pictureFrom??part.from):T+(part.lead??0)*(1-(T-part.from)/part.d));
+    if(name!==shown){const i=new Image();i.src=`/take/frames/${name}`;await i.decode();pen.drawImage(i,0,0,2560,1440);shown=name;}
+    // Camera: keys are [time, left, top, zoom] in take time, eased over .7 s, on top of a slow push.
+    let c=[0,0,1];for(const [k,x,y,z,s=.7] of film.camera){if(T<k)break;const e=io((T-k)/s);c=[c[0]+(x-c[0])*e,c[1]+(y-c[1])*e,c[2]+(z-c[2])*e];}
+    const z=1.5*c[2];$("cam").style.transform=`scale(${z}) translate(${-c[0]}px,${-c[1]}px)`;
+    const q=part.picture===undefined&&film.captions.find(([a,b])=>T>=a&&T<b);$("said").hidden=!q;if(q){const [b,x]=$("said").children;$("said").className="said"+(/private/.test(q[2])?" private":q[2]==="Caller"?" caller":"");b.textContent=q[2]+(q[2]==="Caller"?film.callerNote:"");x.textContent=q[3];}
+    const p=film.presses.find(x=>T>=x-.05&&T<x+.75);$("ring").hidden=p===undefined||part.picture!==undefined;if(p!==undefined)[...$("ring").children].forEach((r,i)=>{const u=out((T-p-i*.12)/.6),d=130+u*(230+i*90);r.style.width=r.style.height=d+"px";r.style.opacity=(1-u)*.95;});
+  }
+  film.notes.forEach((n,i)=>{const on=!part.card&&t>=n.at&&t<n.at+n.d;NOTES[i].hidden=!on;if(!on)return;const a=pop((t-n.at)/.38),z=out((n.at+n.d-t)/.2);NOTES[i].style.transform=`translateX(${(1-a)*640+(1-z)*640}px)`;});
+  const w=film.wipes.find(x=>Math.abs(t-x)<.34);wipe.hidden=w===undefined;if(w!==undefined)wipe.style.left=`${-190+(-(t-w)/.34)*-2350}px`;
+  return true;
+};
+window.ready=true;
+</script></body></html>

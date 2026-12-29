@@ -87,7 +87,7 @@ twilio, conversationrelay, twilio-voice-sdk, media-streams, twiml, typescript, n
 
 1. **Phone:** call <PHONE NUMBER>. **Browser:** open https://hothold.hayaix.tech and press Call now. No account or app is needed. Use headphones in the browser.
 2. Press star once to skip the introduction.
-3. Tell them something odd, such as "I once lost a chess game to a pigeon."
+3. Tell them something odd, such as "I got fired from my last job by a horse."
 4. Press star. Listen until you hear a secret.
 5. Press star again. Ask about the secret, but don't say how you know.
 6. Ask for more money and free weekends. When they read out the terms, say "yes".
@@ -112,6 +112,7 @@ A call lasts three to five minutes. If the line is busy, try again in a minute: 
 | Characters | `media/characters.png` |
 | Logo | `media/logo.png` |
 | Screenshots | `media/screenshots/` |
+| Video source | `media/src/video/` |
 
 ## Disclosures
 
@@ -119,4 +120,4 @@ A call lasts three to five minutes. If the line is busy, try again in a minute: 
 - Both characters are AI and fictional, and the call says so at the start. Apex Corp is invented.
 - Calls are not recorded.
 - Code and artwork are MIT. The fonts are under the SIL Open Font License.
-- The test calls behind these numbers used synthetic caller voices. The demo video is <A REAL CALL BY A PERSON>.
+- The test calls behind these numbers used synthetic caller voices. So does the demo video, and it says so on screen: it is one live Twilio call placed from a browser, cut for time. The caller is a computer voice with an opening line we wrote and most of the rest improvised by a second AI as the call went along. Victoria and Greg heard it through ConversationRelay and answered live. Nothing they say was recorded in advance or edited in from another call.
