@@ -51,7 +51,9 @@ Write only the number of the sentence it contradicts, or: fine`;
 const CLASH = `A job candidate said two things in one phone interview, EARLIER and then LATER. Decide whether an interviewer could fairly say "you just told me the opposite".
 
 Answer clash when both are claims about the candidate and both cannot be true.
-Answer fine when both can be true, when LATER is about someone else, is a question, a complaint, a joke or a detail, when LATER is a small exception ("only in an emergency"), when one of them is about the past and has ended, when it only says they are hoping for, waiting for or talking about something (talking to a company is not an offer), or when LATER openly corrects EARLIER ("actually", "sorry", "I misspoke").
+Answer fine when both can be true, when LATER is about someone else, is a question, a complaint ("that sounds exhausting"), a joke or a detail, when LATER is a small exception ("only in an emergency"), when one of them is about the past and has ended, when it only says they are hoping for, waiting for or talking about something (talking to a company is not an offer), or when LATER openly corrects EARLIER ("actually", "sorry", "I misspoke").
+
+Wanting weekends free or off means not wanting to work them.
 
 Write one word: clash or fine.`;
 
@@ -148,7 +150,8 @@ export function parseFacts(output: string, said: string): Fact[] {
   const partOnly = /\b(at|with|in|for) (my|the|a|an|one) (last|previous|first|current|old|former|same)\b/i.test(said);
   for (const line of output.toLowerCase().split("\n")) {
     const [, topic, raw, mark] = LINE.exec(line.trim().replace(/[,:\s]+/g, " ")) ?? [];
-    const value = valueOf(topic, raw ?? "");
+    // "My weekends free" is a demand to keep them, however the model reads "free".
+    const value = topic === "weekends" && /\b(my|with) weekends (free|off)\b/i.test(said) ? false : valueOf(topic, raw ?? "");
     if (value === null || (topic === "experience" && partOnly)) continue;
     facts.push({ topic: topic as Topic, value, quote: said.trim(), conditional: mark === "if", revision: mark === "changed" });
   }

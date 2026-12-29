@@ -264,7 +264,8 @@ export class CallSession {
   }
 
   private onPrompt(raw: string): void {
-    const text = raw.trim();
+    // Recognition writes "my weekends free" as "my weekend's free", which means the opposite.
+    const text = raw.trim().replace(/\bweekend['’]s free\b/gi, "weekends free");
     if (text.length === 0) {
       if (!this.speech) this.armSilence();
       return;

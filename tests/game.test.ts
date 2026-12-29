@@ -243,6 +243,15 @@ describe("fairness and consequences", () => {
     expect(next[0]!.ending).toBeNull();
   });
 
+  it("never repeats an evasion word for word, and Greg hints at a way out", () => {
+    const g = new Game(5, 0);
+    const replies = [1, 2, 3, 4].map(() => g.onPlayer("I want my weekends free.", 1_000)[0]!);
+    expect(replies.map((b) => b.speaker)).toEqual(["victoria", "greg", "victoria", "greg"]);
+    expect(replies[1]!.fallback).toMatch(/on hold/);
+    expect(replies[2]!.fallback).not.toBe(replies[0]!.fallback);
+    expect(g.getOffer().weekendsFree).toBe(false);
+  });
+
   it("answers the salary, not the weekends, once weekends are free", () => {
     const g = new Game(1, 0);
     hold(g);

@@ -154,6 +154,8 @@ export class Game {
 
   /** True only once the exact terms have been heard. A yes before that never closes a deal. */
   private pendingAccept = false;
+  private stonewalled = 0;
+  private readonly dodged = new Map<string, number>();
   private lastPublicKind: Beat["kind"] | null = null;
   private askedToConfirm = false;
   private leaveThreats = 0;
@@ -796,11 +798,15 @@ export class Game {
   }
 
   private dodge(secret: Secret): Beat {
+    const told = this.dodged.get(secret.id) ?? 0;
+    this.dodged.set(secret.id, told + 1);
     return this.beat({
       kind: "dodge",
       speaker: "victoria",
-      direction: `The candidate has asked about something you would rather hide. Give the official line, smoothly: "${secret.coverStory}" Sound slightly too cheerful. One short sentence.`,
-      fallback: secret.coverStory,
+      direction: told
+        ? `The candidate is asking again about something you would rather hide. You already gave the official line. Do not repeat it. Dodge in a new way: change the subject, blame a meeting, or laugh nervously. One short sentence.`
+        : `The candidate has asked about something you would rather hide. Say the official line in your own words, smoothly: "${secret.coverStory}" Sound slightly too cheerful. One short sentence.`,
+      fallback: told ? "Gosh, is that the time? Let's talk about you." : secret.coverStory,
       effect: { type: "cover", topic: secret.topic }
     });
   }
@@ -823,8 +829,21 @@ export class Game {
     if (moved) return [this.offerBeat(salary, weekendsFree)];
 
     if (wantsWeekends && !this.offer.weekendsFree) {
-      const secret = this.secret("weekends");
-      return [this.dodge(secret)];
+      // Asking again is not leverage. The second time, Greg lets slip what would be.
+      this.stonewalled += 1;
+      if (this.stonewalled % 2 === 1) return [this.dodge(this.secret("weekends"))];
+      const knows = this.discovered.has("weekends");
+      return [
+        this.beat({
+          kind: "refuse",
+          speaker: "greg",
+          direction: knows
+            ? "The candidate wants free weekends and Victoria will not give in. Nervously suggest that they ask her about the on-call rota. You should not be helping. One short sentence."
+            : "The candidate wants free weekends and Victoria will not give in. Nervously suggest that they put the two of you on hold and take a minute to think. You should not be helping. One short sentence.",
+          fallback: knows ? "Maybe ask her about the, um, the on-call rota. I didn't say that." : "You could always put us on hold and, um, think about it. Just an idea.",
+          maySay: ["weekends"]
+        })
+      ];
     }
     return [
       this.beat({

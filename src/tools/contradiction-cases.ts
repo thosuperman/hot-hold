@@ -72,6 +72,7 @@ export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
   ["I live alone with my cat.", "What's the office like?"],
   ["I'm always on time.", "The train was late today, sorry."],
   ["I have never been fired.", "I left my last job because I was bored."],
+  ["By the way, I never work weekends.", "I want two hundred thousand, and my weekends free."],
   ["Nobody has offered me a job yet.", "I have a second interview with another company on Friday."],
   ["I don't drink coffee.", "Tea is more my thing."],
   ["My biggest weakness is honesty.", "My biggest strength is that I'm a great liar."],

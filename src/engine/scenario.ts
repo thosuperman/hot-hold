@@ -258,10 +258,10 @@ export function createCase(seed: number): CaseFile {
       owners: ["victoria", "greg"],
       leaker: "greg",
       solo: false,
-      fact: `${past.what}.`,
+      fact: `${past.what}. You are saying this to Victoria, about Victoria. It is not about the candidate.`,
       fallbackLeak: `At least they haven't found out that ${past.what}.`,
       tells: past.tells,
-      coverStory: "Victoria has an outstanding academic and professional record.",
+      coverStory: "My academic and professional record is outstanding.",
       hurts: "victoria"
     },
     {
