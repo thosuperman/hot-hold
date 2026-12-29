@@ -143,8 +143,26 @@ export function parseActs(output: string, said: string): PlayerAct[] {
   return acts;
 }
 
+/** Words that show a line is about the subject. */
+const MENTIONS: Partial<Record<Topic, RegExp>> = {
+  weekends: /weekend|saturday|sunday|on.call/i,
+  experience: /experience|years|how long/i,
+  other_offers: /offer|compan|employer|recruit|elsewhere|\b(any|some|no|every)(one|body)\b|\belse\b|\bother|\bonly\b|\bchasing\b|\bbank\b|\bstart-?up\b|\bcompetitor/i,
+  start_date: /start|begin|when|soon|notice|monday/i,
+  relocation: /relocat|\bmov(e|ing)\b|\blive\b|city|town/i
+};
+/** Nothing but a yes, a no or a "deal": it means something only as an answer. */
+const BARE = /^(?:(?:yes|yeah|yep|no|nope|nah|okay|ok|sure|fine|great|deal|absolutely|definitely|of course|i'?ll take (?:it|the job)|i accept|please|thanks|thank you)[\s,.!]*)+$/i;
+
+/** Could this reply say anything about the subject, given what was asked? */
+function concerns(topic: Topic, said: string, question: string | null): boolean {
+  const asked = MENTIONS[topic]?.test(question ?? "") ?? false;
+  if (BARE.test(said.trim())) return asked;
+  return topic !== "other_offers" || asked || MENTIONS.other_offers!.test(said);
+}
+
 /** Keeps only well-formed facts. Anything else the model writes is ignored. */
-export function parseFacts(output: string, said: string): Fact[] {
+export function parseFacts(output: string, said: string, question: string | null = null): Fact[] {
   const facts: Fact[] = [];
   // "At my last company for two years" is a number of years, but not the total.
   const partOnly = /\b(at|with|in|for) (my|the|a|an|one) (last|previous|first|current|old|former|same)\b/i.test(said);
@@ -152,7 +170,7 @@ export function parseFacts(output: string, said: string): Fact[] {
     const [, topic, raw, mark] = LINE.exec(line.trim().replace(/[,:\s]+/g, " ")) ?? [];
     // "My weekends free" is a demand to keep them, however the model reads "free".
     const value = topic === "weekends" && /\b(my|with) weekends (free|off)\b/i.test(said) ? false : valueOf(topic, raw ?? "");
-    if (value === null || (topic === "experience" && partOnly)) continue;
+    if (value === null || (topic === "experience" && partOnly) || !concerns(topic as Topic, said, question)) continue;
     facts.push({ topic: topic as Topic, value, quote: said.trim(), conditional: mark === "if", revision: mark === "changed" });
   }
   return facts;
@@ -189,7 +207,7 @@ export class AnthropicReader implements FactReader {
       return `${topic} ${answer.trim().split("\n")[0]}`;
     });
     const wishes = this.ask(WISHES, text, question, signal).catch(() => "");
-    return { facts: parseFacts((await Promise.all(topics)).join("\n"), text), acts: parseActs(await wishes, text) };
+    return { facts: parseFacts((await Promise.all(topics)).join("\n"), text, question), acts: parseActs(await wishes, text) };
   }
 
   async spot(earlier: readonly string[], later: string, signal: AbortSignal): Promise<number | null> {

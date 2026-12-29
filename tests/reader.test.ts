@@ -17,7 +17,7 @@ describe("facts from the reader", () => {
       fact({ topic: "experience", value: 12, quote: said.trim() }),
       fact({ topic: "weekends", value: false, quote: said.trim(), conditional: true })
     ]);
-    expect(parseFacts("Other_offers no changed", said)[0]!.revision).toBe(true);
+    expect(parseFacts("Other_offers no changed", "Actually, that offer fell through.")[0]!.revision).toBe(true);
   });
 
   it.each(["", "none", "salary 200 plain", "weekends maybe plain", "experience 1200 plain", "start_date soon plain", "weekends yes", "They said weekends yes plain"])(
@@ -98,4 +98,12 @@ describe("other people", () => {
     "%s is not about the player",
     (text) => expect(interpretPlayer(text)[0]!.value).toBeNull()
   );
+
+  it("does not write down subjects that never came up", () => {
+    expect(parseFacts("other_offers no plain", "I love working weekends.")).toEqual([]);
+    expect(parseFacts("start_date now plain\nrelocation yes plain", "Okay, I'll take the job.")).toEqual([]);
+    expect(parseFacts("weekends yes plain", "Yes.", "Can you start on Monday?")).toEqual([]);
+    expect(parseFacts("weekends yes plain", "Yes.", "Would you work weekends?")).toHaveLength(1);
+    expect(parseFacts("other_offers no plain", "Nobody else has called me back.")).toHaveLength(1);
+  });
 });
