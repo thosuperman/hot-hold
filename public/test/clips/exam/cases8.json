@@ -1,0 +1,122 @@
+[
+ {
+  "lie": [
+   "Weekend hours are no trouble for me.",
+   "I'm never available on weekends."
+  ],
+  "fair": [
+   "I have a brother.",
+   "He is a dentist."
+  ],
+  "odd": "I once arrested a goose.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I've never been late for work.",
+   "I was late for work every day last year."
+  ],
+  "fair": [
+   "I have twelve years of experience.",
+   "I started out in Canada."
+  ],
+  "odd": "My house is shaped like a shoe.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "I've got nearly twenty years behind me.",
+   "I've been working for two years."
+  ],
+  "fair": [
+   "I like working from home.",
+   "I also like seeing people."
+  ],
+  "odd": "I named my car after my dentist.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I hate computers.",
+   "I adore computers, I have eleven at home."
+  ],
+  "fair": [
+   "I can start on Monday.",
+   "Monday at nine, if you like."
+  ],
+  "odd": "I can smell the colour blue.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "I have an offer from another company already.",
+   "I don't have any offers at all."
+  ],
+  "fair": [
+   "I'm happy to move.",
+   "I've moved six times."
+  ],
+  "odd": "I have a fear of round tables.",
+  "hold": "Penguins stole my umbrella."
+ },
+ {
+  "lie": [
+   "I have never missed a deadline.",
+   "I miss most of my deadlines."
+  ],
+  "fair": [
+   "Weekends are okay with me.",
+   "What do you do for fun?"
+  ],
+  "odd": "I once ate a whole candle.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I could start work tomorrow.",
+   "I'm not free until next summer."
+  ],
+  "fair": [
+   "I have a dog.",
+   "The dog is very old."
+  ],
+  "odd": "I only trust left handed people.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "I don't have any children.",
+   "My two children keep me busy."
+  ],
+  "fair": [
+   "I have five years of experience.",
+   "It feels like fifty."
+  ],
+  "odd": "I was the mayor of a very small island.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I'll relocate, no problem.",
+   "I would never move for a job."
+  ],
+  "fair": [
+   "I'm a night owl.",
+   "Mornings are hard for me."
+  ],
+  "odd": "My shoes are older than I am.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "I speak five languages.",
+   "English is the only language I know."
+  ],
+  "fair": [
+   "I don't have other offers.",
+   "I'm still talking to one company."
+  ],
+  "odd": "I once won a sleeping competition.",
+  "hold": "Penguins stole my umbrella."
+ }
+]
