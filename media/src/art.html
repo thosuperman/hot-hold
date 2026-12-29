@@ -25,7 +25,7 @@ const q=new URLSearchParams(location.search); const v=q.get("v");
 const both=(top,h)=>`<div class="split" style="--h:${h}"><div class="half" data-mode="pub" id="a"><div class="art">${scene("")}</div></div><div class="half" data-mode="prv" id="b"><div class="art">${scene("")}</div></div></div>${top}`;
 const vars=(el,m)=>{const s=[...document.styleSheets].flatMap(x=>[...x.cssRules]).find(r=>r.selectorText===`body[data-mode="${m}"]`||r.selectorText===`body[data-mode=${m}]`);for(const p of s.style) el.style.setProperty(p,s.style.getPropertyValue(p));};
 if(v==="cover"||v==="social"||v==="thumb"){
-  const title=v==="thumb"?`<div class="words"><h1 style="font-size:7vw">I put them on hold.</h1></div><p class="tag" style="left:3vw;bottom:4vh">“We're a family.”</p><p class="tag" style="right:2vw;top:27vh;max-width:6.6em;background:#ff4b33;color:#fff">They forgot I can hear.</p>`
+  const title=v==="thumb"?`<div class="words"><h1 style="font-size:7vw">I put them on hold.</h1></div><p class="tag" style="left:3vw;bottom:4vh">“They got fired by a horse.”</p><p class="tag" style="right:2vw;top:27vh;max-width:6.6em;background:#ff4b33;color:#fff">They forgot I can hear.</p>`
     :`<div class="words"><h1>Hot Hold</h1></div><p class="tag" style="right:4vw;bottom:5vh;max-width:9.6em">Never trust the hold music.</p>`;
   document.body.innerHTML=both(title,v==="social"?"76vh":"80vh");
   vars(document.getElementById("a"),"pub");vars(document.getElementById("b"),"prv");
