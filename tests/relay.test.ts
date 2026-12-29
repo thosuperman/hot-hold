@@ -410,6 +410,11 @@ describe("facts read while the reply is written", () => {
     expect(counters.repliesReplaced).toBe(1);
   });
 
+  it("prefers the accusation to answering a demand that is also a lie", async () => {
+    const { kinds } = await talk(5, 80, ["I am fresh in the mornings.", "I never work weekends, because of my goats."]);
+    expect(kinds).toEqual(["dig", "call_out"]);
+  });
+
   it("raises it on the next turn if the reader is too slow", async () => {
     const { kinds, counters } = await talk(60, 0, ["I am fresh in the mornings.", "I keep goats.", "I like soup.", "I like tea."]);
     expect(kinds).toEqual(["dig", "interview", "call_out", "interview"]);

@@ -47,7 +47,7 @@ In a text chat, being on hold means nothing. On a phone, everybody knows exactly
 - **The hold is a game rule.** The audio never moves. Our server drops the player's speech before anything can read it, and lets the characters talk to each other. That's why switching takes well under a second.
 - **Twilio Media Streams** sends a copy of the player's audio to a small speech detector, so characters stop talking sooner when you cut in.
 - **Twilio Voice SDK** lets anyone play from the browser, with no account.
-- **Claude Haiku 5.5** writes the lines. Each character gets a separate prompt, with only what that character has heard. Six small parallel questions work out what the player claimed and wants.
+- **Claude Haiku 5.5** writes the lines. Each character gets a separate prompt, with only what that character has heard. Six small parallel questions work out what the player claimed and wants. A second check has to agree before a character calls the player a liar.
 - **A plain TypeScript rules engine** owns the secrets, the offer, the memory and the endings. A deal closes only after the terms are read out and the player says yes.
 - **An output check** tests each sentence for secrets and false promises before it is spoken.
 
@@ -58,7 +58,7 @@ Voices are by ElevenLabs and speech recognition is Deepgram Flux, both through C
 - **Our first design was wrong.** We planned a conference with separate AI participants. One connection with a strict "who has the floor" rule turned out simpler and faster, so we deleted the rest.
 - **Comedy needs timing.** The first private line is written while you're still talking, so it's ready when you press star.
 - **Interruptions were slow.** From Japan to a US server, a character took 1.2 to 1.7 seconds to stop. With our own speech detector the median is about 0.5 seconds. Our target was 0.7 seconds for 95% of interruptions, and we measured 0.75.
-- **People don't talk in keywords.** Simple word rules caught 3 lies out of 10 on real calls, and accused honest callers 3 times. <RESULT OF THE FINAL READER EXAM>
+- **People don't talk in keywords.** Simple word rules caught 3 lies out of 10 on real calls, and accused honest callers 3 times. Reading for meaning caught 38 of 50 over five later sets of new calls, and 9 of 10 in the latest set, with 2 wrong accusations in all. A character now has to get a second opinion before accusing anyone.
 
 ## Accomplishments
 
@@ -119,4 +119,4 @@ A call lasts three to five minutes. If the line is busy, try again in a minute: 
 - Both characters are AI and fictional, and the call says so at the start. Apex Corp is invented.
 - Calls are not recorded.
 - Code and artwork are MIT. The fonts are under the SIL Open Font License.
-- Test calls before submission used synthetic caller voices. The demo video is <A REAL CALL BY A PERSON>.
+- The test calls behind these numbers used synthetic caller voices. The demo video is <A REAL CALL BY A PERSON>.

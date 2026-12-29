@@ -10,7 +10,7 @@ One caller, one Twilio ConversationRelay connection, three voices: narrator, Vic
 | Case file | `src/engine/scenario.ts` | Builds a random but repeatable case from a seed |
 | Memory | `src/engine/ledger.ts` | Append-only record of statements, with exact quotes and the contradiction rules |
 | Fast reading | `src/engine/interpreter.ts` | Word rules. Instant, and the only way to say a binding "yes" |
-| Close reading | `src/dialogue/reader.ts` | Six small model questions in parallel: five kinds of claim, and what the player wants |
+| Close reading | `src/dialogue/reader.ts` | Six small model questions in parallel: five kinds of claim, and what the player wants. A seventh looks for a clash with anything said earlier. Nobody is accused until a second reading of both sentences agrees |
 | Words | `src/dialogue/writer.ts` | Asks the model to phrase one line, given only what that character has heard |
 | Output check | `src/dialogue/guard.ts` | Checks each sentence before it is spoken. Falls back to an authored line |
 | Call | `src/session/call-session.ts` | Hold, interruptions, voices, writing ahead and silence |

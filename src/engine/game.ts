@@ -838,9 +838,10 @@ export class Game {
           kind: "refuse",
           speaker: "greg",
           direction: knows
-            ? "The candidate wants free weekends and Victoria will not give in. Nervously suggest that they ask her about the on-call rota. You should not be helping. One short sentence."
-            : "The candidate wants free weekends and Victoria will not give in. Nervously suggest that they put the two of you on hold and take a minute to think. You should not be helping. One short sentence.",
+            ? "The candidate wants free weekends and Victoria will not give in. Nervously tell the candidate to ask her about the on-call rota. You should not be helping. One short sentence."
+            : "The candidate wants free weekends and Victoria will not give in. Nervously tell the candidate that THEY could put YOU and Victoria on hold and take a minute to think. Say \"you could put us on hold\". You are not leaving and not asking them to wait. One short sentence.",
           fallback: knows ? "Maybe ask her about the, um, the on-call rota. I didn't say that." : "You could always put us on hold and, um, think about it. Just an idea.",
+          mustConvey: knows ? /\b(rota|on.call|weekend)/i : /\bus (both )?on hold\b/i,
           maySay: ["weekends"]
         })
       ];

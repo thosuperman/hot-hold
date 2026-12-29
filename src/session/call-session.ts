@@ -297,7 +297,7 @@ export class CallSession {
     this.lastPrompt = whole;
     const reading = question === undefined ? null : this.readCloser(whole, question, earlier, beats);
     // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
-    this.gate = reading && isSmallTalk(beats) ? this.waitFor(reading) : null;
+    this.gate = reading && (isSmallTalk(beats) || mayHideALie(text, beats)) ? this.waitFor(reading) : null;
     void this.run((gen) => this.speakBeats(beats, gen));
     const opener = this.game.previewHoldOpener();
     if (opener) this.prepare(opener);
@@ -322,9 +322,9 @@ export class CallSession {
       this.telemetry.count("factReadFailures");
       return;
     }
-    if (!isSmallTalk(beats) || gen !== this.generation || !this.speech || this.speech.firstSentAt !== null) return;
+    if (!(isSmallTalk(beats) || mayHideALie(text, beats)) || gen !== this.generation || !this.speech || this.speech.firstSentAt !== null) return;
     const accusation = this.game.callOutLate();
-    const better = accusation ? [accusation] : this.game.reconsider(text, acts, turn);
+    const better = accusation ? [accusation] : isSmallTalk(beats) ? this.game.reconsider(text, acts, turn) : null;
     if (!better) return;
     this.telemetry.count("repliesReplaced");
     const promptAt = this.promptAt;
@@ -757,6 +757,11 @@ const CORRECTING = /^(\W*(sorry|wait|no|actually|i misspoke|scratch that|correct
 
 function isSmallTalk(beats: Beat[]): boolean {
   return beats.length === 1 && SMALL_TALK.has(beats[0]!.kind);
+}
+
+/** "I never work weekends" is a demand and a claim. Being caught out matters more than the answer. */
+function mayHideALie(text: string, beats: Beat[]): boolean {
+  return beats.length === 1 && ["offer", "dodge", "refuse"].includes(beats[0]!.kind) && /weekend/i.test(text) && !text.trim().endsWith("?");
 }
 
 function pause(ms: number): Promise<void> {
