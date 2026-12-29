@@ -73,22 +73,21 @@ const phone = `
   <text class="screen-t pub" x="683" y="640" text-anchor="middle">Connected</text>
   <text class="screen-t prv" x="683" y="640" text-anchor="middle">On hold</text>
   <rect class="lamp" x="612" y="672" width="150" height="52" rx="12"/>
-  <text class="star" x="687" y="722" text-anchor="middle">*</text>
+  <path class="star" d="M687 682v32M673 690l28 16M701 690l-28 16"/>
 </g>`;
 
 const wall = `
 <g class="room">
-  <rect class="wall" width="1200" height="800"/>
-  <g class="window">
+    <g class="window">
     <rect class="glass" x="470" y="40" width="260" height="330"/>
     <path class="town" d="M470 370V250h44v-60h50v90h34V150h56v110h30v-40h46v150z"/>
     <circle class="sun" cx="560" cy="110" r="30"/>
     <path class="frame" d="M470 40h260v330H470zM600 40v330M470 205h260"/>
   </g>
-  <g class="sign"><rect x="1000" y="70" width="170" height="104" rx="4"/><text class="pub" x="1085" y="138" text-anchor="middle">APEX</text><text class="prv small" x="1085" y="134" text-anchor="middle">help</text></g>
+  <g class="sign"><rect x="1010" y="60" width="140" height="90" rx="4"/><text class="pub" x="1080" y="119" text-anchor="middle">APEX</text><text class="prv small" x="1080" y="115" text-anchor="middle">help</text></g>
 </g>`;
 
-const table = `<g class="table"><path class="top" d="M0 640q600-46 1200 0v160H0z"/><path class="edge" d="M0 650q600-46 1200 0v14q-600-46-1200 0z"/></g>`;
+const table = `<g class="table"><path class="top" d="M-4000 640H0q600-46 1200 0h4000v400H-4000z"/><path class="edge" d="M-4000 640H0q600-46 1200 0h4000v16H1200q-600-46-1200 0h-4000z"/></g>`;
 
 export const scene = (label) =>
-  `<svg class="scene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" role="img" aria-label="${label}">${wall}${plant}${victoria}${greg}${table}${phone}</svg>`;
+  `<svg class="scene" viewBox="90 0 1040 800" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${label}">${wall}${plant}${victoria}${greg}${table}${phone}</svg>`;

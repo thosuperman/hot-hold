@@ -28,9 +28,9 @@ export interface FactReader {
 }
 
 const FACTS = `You read one reply from a job candidate on a phone interview and list the facts they state about themselves. Only these topics:
-- weekends: are they willing to work weekends? yes or no
+- weekends: are they willing to work weekends? yes or no. Protecting their weekends means no
 - experience: their total years of work experience, as a whole number
-- other_offers: do they have another job offer? yes or no. Applying, interviewing or waiting to hear back is not an offer, so leave it out
+- other_offers: do they have a job offer from another company? yes if any other company has offered them a job, or they must answer such an offer. no if they say they have no other offers, nobody has offered, or no other company is involved. Applying, interviewing or waiting to hear back is not an offer, so leave it out
 - start_date: when can they start? now (any weekday, this week, next week, or within two weeks) or later (a month or more). Being tied to a contract or notice period counts
 - relocation: are they willing to move for this job? yes or no
 
