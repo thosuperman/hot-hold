@@ -188,7 +188,7 @@ async function start() {
       $("star").disabled = false;
       $("hint").textContent = "Press star to skip the introduction.";
       follow(ticket.room);
-      for (const s of recording ? [call.getRemoteStream(), call.getLocalStream(), music.tap()] : []) recording.add(s);
+      recording?.follow(() => [call.getRemoteStream(), call.getLocalStream(), music.tap()]);
     });
     call.on("disconnect", () => setTimeout(finish, 900));
     call.on("error", (e) => fail(problem(e)));

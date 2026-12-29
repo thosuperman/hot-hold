@@ -20,15 +20,25 @@ export async function recordCall() {
     audioBitsPerSecond: 192_000
   });
   const parts = [];
+  let watch;
   recorder.ondataavailable = (e) => parts.push(e.data);
   recorder.onstart = () => performance.mark("recording");
   recorder.start(1_000);
   return {
     picture: Boolean(tab),
-    add(stream) {
-      if (stream) ctx.createMediaStreamSource(stream).connect(out);
+    /** Streams appear, and can be replaced, after the call connects. */
+    follow(streams) {
+      const known = new Set();
+      watch = setInterval(() => {
+        for (const s of streams()) {
+          if (!s?.getAudioTracks().length || known.has(s)) continue;
+          known.add(s);
+          ctx.createMediaStreamSource(s).connect(out);
+        }
+      }, 100);
     },
     stop() {
+      clearInterval(watch);
       recorder.onstop = () => {
         for (const t of tab?.getTracks() ?? []) t.stop();
         void ctx.close();
