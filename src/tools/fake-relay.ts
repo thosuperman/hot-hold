@@ -13,6 +13,8 @@ export interface FakeRelayOptions {
   msPerChar?: number;
   callSid?: string;
   from?: string;
+  /** Extra values that a browser call passes along. */
+  params?: Record<string, string>;
   /** Leave out speaker events, to exercise the estimate. */
   speakerEvents?: boolean;
   onLine?: (line: SpokenLine) => void;
@@ -46,7 +48,7 @@ export class FakeRelay {
     const res = await fetch(`${this.o.baseUrl}/webhooks/voice`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ CallSid: this.callSid, From: this.o.from ?? "+15005550006" })
+      body: new URLSearchParams({ CallSid: this.callSid, From: this.o.from ?? "+15005550006", ...this.o.params })
     });
     const twiml = await res.text();
     const url = /<ConversationRelay[^>]* url="([^"]+)"/.exec(twiml)?.[1];

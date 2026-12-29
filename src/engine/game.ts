@@ -212,8 +212,9 @@ export class Game {
     return secret.owners.includes(id) || this.heardBy(id).some((l) => secret.tells.test(l.text));
   }
 
-  /** For the web page. Lists only what the player has already found out. */
+  /** For the web page. Holds only what the player has already heard, until the game is over. */
   snapshot(nowMs = Date.now()) {
+    const broken = new Set(this.ledger.allContradictions().map((c) => c.later.id));
     return {
       phase: this.phase,
       elapsedSeconds: Math.floor((nowMs - this.startedAtMs) / 1000),
@@ -222,7 +223,15 @@ export class Game {
       discovered: this.caseFile.secrets
         .filter((s) => this.discovered.has(s.id))
         .map((s) => ({ id: s.id, label: s.label, used: this.confronted.has(s.id) })),
-      ending: this.ending
+      secretsTotal: this.caseFile.secrets.length,
+      /** What the player has claimed, which the characters remember too. */
+      claims: this.ledger
+        .all()
+        .filter((s) => s.speaker === "player" && COMPARABLE.has(s.topic) && s.value !== null && s.kind !== "question")
+        .map((s) => ({ topic: s.topic, quote: clip(s.quote), broken: broken.has(s.id) })),
+      lines: this.transcript.map((l) => ({ speaker: l.speaker, text: l.text, private: l.visibility === "private", cut: l.cut })),
+      ending: this.ending,
+      missed: this.ending ? this.caseFile.secrets.filter((s) => !this.discovered.has(s.id)).map((s) => s.label) : []
     };
   }
 

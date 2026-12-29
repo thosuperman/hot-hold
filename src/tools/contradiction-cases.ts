@@ -1,5 +1,8 @@
 /** Written before the reader was tried. The ten-call exam uses other sentences. */
 export const CONTRADICTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["There's no chance of me moving to another city.", "Sure. I'll move to your city."],
+  ["There's no other company in the picture.", "I have an offer from another firm in my inbox."],
+  ["I'm able to start this week.", "I'm locked into my contract for another six months."],
   ["I live for weekend work, honestly.", "Saturdays are out of the question for me."],
   ["You can count on me every weekend.", "I keep my weekends completely free."],
   ["Weekends don't bother me at all.", "There's no way I'm giving up my Sundays."],
@@ -29,6 +32,7 @@ export const CONTRADICTIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
+  ["I don't mind weekends.", "What does Greg do on weekends."],
   ["I love working weekends.", "My wife never works weekends."],
   ["I'm happy to work weekends.", "My brother refuses to work Saturdays."],
   ["I can work weekends.", "I'd rather not talk about weekends all day."],

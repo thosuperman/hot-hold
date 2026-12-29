@@ -49,3 +49,10 @@ export function buildRelayTwiml(options: {
   }
   return response.toString();
 }
+
+export function buildRejectTwiml(reason: string): string {
+  const response = new twilio.twiml.VoiceResponse();
+  response.say({ voice: "Polly.Joanna" }, reason);
+  response.hangup();
+  return response.toString();
+}

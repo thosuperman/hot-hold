@@ -5,7 +5,7 @@ import type { AppConfig } from "../config.js";
 
 export interface WsTokenPayload {
   sessionId: string;
-  role: "npc_a" | "npc_b" | "media_stream" | "caller";
+  role: "media_stream" | "caller";
   exp: number;
 }
 
@@ -100,30 +100,4 @@ export function createTwilioSignatureMiddleware(config: AppConfig) {
 
     next();
   };
-}
-
-export class IdempotencyGuard {
-  private readonly seen = new Map<string, number>();
-
-  constructor(private readonly ttlMs = 120_000) {}
-
-  /**
-   * Returns true if this key is fresh (not seen within ttlMs), false if duplicate.
-   */
-  claim(key: string, nowMs = Date.now()): boolean {
-    this.prune(nowMs);
-    if (this.seen.has(key)) {
-      return false;
-    }
-    this.seen.set(key, nowMs + this.ttlMs);
-    return true;
-  }
-
-  private prune(nowMs: number): void {
-    for (const [k, expiresAt] of this.seen.entries()) {
-      if (expiresAt <= nowMs) {
-        this.seen.delete(k);
-      }
-    }
-  }
 }

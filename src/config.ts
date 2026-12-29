@@ -20,15 +20,10 @@ const envSchema = z.object({
   TWILIO_API_KEY: z.string().default(""),
   TWILIO_API_SECRET: z.string().default(""),
   TWILIO_TWIML_APP_SID: z.string().default(""),
-  TWILIO_PHONE_NUMBER: z.string().default(""),
+  /** Shown on the website. The example number counts as none. */
+  TWILIO_PHONE_NUMBER: z.string().default("").transform((v) => (/^\+\d{8,15}$/.test(v) && !v.startsWith("+1555") ? v : "")),
 
   VALIDATE_TWILIO_SIGNATURE: booleanString.default(true),
-  AUDIO_ROUTING_MODE: z
-    .enum(["single-relay", "conference", "media-streams-fallback"])
-    .default("single-relay"),
-  HOLD_CHIME_URL: z.string().default(""),
-
-  REDIS_URL: z.string().default(""),
 
   CONVERSATION_RELAY_STT_PROVIDER: z.string().default("deepgram"),
   /** Empty uses the provider's default model. */
@@ -44,28 +39,20 @@ const envSchema = z.object({
   VOICE_SWITCH: z.enum(["language", "config"]).default("language"),
   NARRATOR_VOICE: z.string().default("MFZUKuGQUsGJPQjTS4wC-v4-0.5_0.8"),
 
-  LLM_PROVIDER: z.enum(["scripted-poc", "anthropic"]).default("scripted-poc"),
+  LLM_PROVIDER: z.enum(["scripted", "anthropic"]).default("scripted"),
   LLM_MODEL: z.string().default("claude-haiku-5-5"),
   ANTHROPIC_API_KEY: z.string().default(""),
 
-  AI_LEG_STAGGER_MS: z.coerce.number().int().min(0).default(1100),
   MAX_CONCURRENT_SESSIONS: z.coerce.number().int().positive().default(2),
   MAX_CALLS_PER_CALLER_PER_HOUR: z.coerce.number().int().positive().default(10),
   LOG_TRANSCRIPTS: booleanString.default(false),
-  RUN_REPORT_DIR: z.string().default("poc-runs"),
+  RUN_REPORT_DIR: z.string().default("runs"),
   /** Opens the browser test-call page at /test. Empty keeps it closed. */
   TEST_CALL_CODE: z.string().refine((v) => v === "" || v.length >= 12, "use at least 12 characters").default(""),
-  POC_API_ENABLED: booleanString.default(false),
   MAX_CALL_DURATION_SECONDS: z.coerce.number().int().positive().default(360),
-  DEEPGRAM_API_KEY: z.string().default(""),
   DAILY_SPEND_CAP_USD: z.coerce.number().positive().default(25),
   ESTIMATED_COST_PER_MIN_PSTN_USD: z.coerce.number().positive().default(0.0835),
-  ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.079),
-
-  MAX_HOLD_TURNS: z.coerce.number().int().min(1).max(10).default(5),
-  HOLD_SAFETY_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
-  INTER_NPC_PAUSE_MS: z.coerce.number().int().min(0).default(700),
-  SPEAKER_FALLBACK_TIMEOUT_MS: z.coerce.number().int().min(500).default(8000)
+  ESTIMATED_COST_PER_MIN_WEBRTC_USD: z.coerce.number().positive().default(0.079)
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
@@ -89,16 +76,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return config;
 }
 
-export function hasTwilioCoreCredentials(config: AppConfig): boolean {
-  return Boolean(
-    config.TWILIO_ACCOUNT_SID &&
-      config.TWILIO_AUTH_TOKEN &&
-      config.TWILIO_TWIML_APP_SID &&
-      config.TWILIO_PHONE_NUMBER
-  );
-}
-
-export function hasTwilioWebRtcCredentials(config: AppConfig): boolean {
+export function hasBrowserCalls(config: AppConfig): boolean {
   return Boolean(
     config.TWILIO_ACCOUNT_SID &&
       config.TWILIO_API_KEY &&

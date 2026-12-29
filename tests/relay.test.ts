@@ -411,6 +411,18 @@ describe("facts read while the reply is written", () => {
     expect(kinds).toEqual(["confirm"]);
   });
 
+  it("reads a sentence that recognition split in two as one", async () => {
+    const seen: string[] = [];
+    const { dial } = await start({ reader: { read: async (text) => (seen.push(text), { facts: [], acts: [] }) } });
+    const r = await dial();
+    await pastIntro(r);
+    r.say("What does Greg do?");
+    r.say("on weekends.");
+    r.say("I like trains.");
+    await r.until(() => seen.length === 3, "three readings");
+    expect(seen).toEqual(["What does Greg do?", "What does Greg do on weekends.", "I like trains."]);
+  });
+
   it("carries on if the reader fails", async () => {
     const { kinds, counters } = await talk(5, 0, ["This is broken.", "I like soup."]);
     expect(kinds).toEqual(["interview", "interview"]);

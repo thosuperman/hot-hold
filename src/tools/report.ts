@@ -3,7 +3,7 @@ import path from "node:path";
 import { percentile, type RunReport, type Series } from "../session/telemetry.js";
 
 /** Summarises saved runs against the agreed limits. Live and simulated runs are never mixed. */
-const dir = process.argv[2] ?? "poc-runs";
+const dir = process.argv[2] ?? "runs";
 const runs = fs.existsSync(dir)
   ? fs
       .readdirSync(dir)

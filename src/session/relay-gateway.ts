@@ -5,16 +5,15 @@ import twilio from "twilio";
 import type { WebSocket, WebSocketServer } from "ws";
 import { toWebSocketBaseUrl, type AppConfig } from "../config.js";
 import { AnthropicReader, type FactReader } from "../dialogue/reader.js";
-import type { DeepgramVoice } from "../telephony/deepgram-voice.js";
 import { AnthropicWriter, ScriptedWriter, type LineWriter } from "../dialogue/writer.js";
 import { Game } from "../engine/game.js";
-import type { SessionGuardrails } from "../game/state-machine.js";
 import type { Logger } from "../observability/logger.js";
 import { SPEECH_OPTIONS } from "../telephony/speech-options.js";
-import { buildRelayTwiml } from "../telephony/relay-twiml.js";
-import { buildRejectTwiml } from "../telephony/twiml-builder.js";
+import { buildRejectTwiml, buildRelayTwiml } from "../telephony/relay-twiml.js";
 import { signWsToken, verifyWsToken } from "../telephony/webhook-security.js";
 import { CallSession, type Timings, type VoiceSettings } from "./call-session.js";
+import { HourlyLimit, type SessionGuardrails } from "./guardrails.js";
+import type { Rooms } from "./rooms.js";
 import { ProbeSession } from "./probe-session.js";
 import { VoiceDetector } from "./voice-detector.js";
 import { inboundSchema } from "./protocol.js";
@@ -24,9 +23,13 @@ interface ActiveCall {
   sessionId: string;
   callSid: string;
   twiml: string;
+  /** The web page following this call, if any. */
+  room: string;
   connected: boolean;
   /** A timing test call, without the game. */
   probe: boolean;
+  /** From our own test page. Only these calls may keep a transcript. */
+  testing: boolean;
   cut: string;
   listening: boolean;
   onVoice: (() => void) | null;
@@ -64,16 +67,16 @@ export function createRelayGateway(deps: {
   guardrails: SessionGuardrails;
   writer?: LineWriter;
   reader?: FactReader;
-  deepgram?: DeepgramVoice;
+  rooms: Rooms;
   timings?: Partial<Timings>;
   seed?: () => number;
 }): RelayGateway {
-  const { config, logger, guardrails } = deps;
+  const { config, logger, guardrails, rooms } = deps;
   const writer = deps.writer ?? createWriter(config);
   const reader = deps.reader ?? createReader(config);
   const nextSeed = deps.seed ?? (() => crypto.randomInt(0, 2 ** 31));
   const calls = new Map<string, ActiveCall>();
-  const recentCalls = new Map<string, number[]>();
+  const callerLimit = new HourlyLimit(config.MAX_CALLS_PER_CALLER_PER_HOUR);
   let last: RunReport | null = null;
 
   const voices: VoiceSettings = {
@@ -83,16 +86,8 @@ export function createRelayGateway(deps: {
   };
 
   /** Counts calls per caller without keeping the number itself. */
-  function overCallerLimit(from: string, nowMs: number): boolean {
-    for (const [k, times] of recentCalls) {
-      if (times.every((t) => nowMs - t > 3_600_000)) recentCalls.delete(k);
-    }
-    if (!from) return false;
-    const key = crypto.createHmac("sha256", config.WS_AUTH_SECRET).update(from).digest("base64url");
-    const times = (recentCalls.get(key) ?? []).filter((t) => nowMs - t <= 3_600_000);
-    if (times.length >= config.MAX_CALLS_PER_CALLER_PER_HOUR) return true;
-    recentCalls.set(key, [...times, nowMs]);
-    return false;
+  function overCallerLimit(from: string): boolean {
+    return from !== "" && !callerLimit.take(crypto.createHmac("sha256", config.WS_AUTH_SECRET).update(from).digest("base64url"));
   }
 
   function release(call: ActiveCall): void {
@@ -101,7 +96,7 @@ export function createRelayGateway(deps: {
     clearTimeout(call.expiry);
     call.session?.close();
     call.finish?.();
-    guardrails.endSession(call.sessionId);
+    guardrails.end(call.sessionId);
   }
 
   function signatureValid(request: IncomingMessage): boolean {
@@ -120,21 +115,24 @@ export function createRelayGateway(deps: {
       if (known) return known.twiml; // Twilio retried the webhook.
 
       const from = params.From ?? "";
-      const check = guardrails.canStartSession();
-      if (!check.allowed) {
-        logger.warn("Call refused", { reason: check.reason });
+      if (!guardrails.canStart()) {
+        logger.warn("Call refused: at the limit");
         return buildRejectTwiml("Hot Hold is busy right now. Please call again in a few minutes.");
       }
-      if (overCallerLimit(from, Date.now())) {
+      // Our own test page. Only it can choose a setup or ask for a timing call.
+      const testing = config.TEST_CALL_CODE !== "" && from === "client:tester";
+      const speech = testing ? SPEECH_OPTIONS[params.stt ?? ""] : undefined;
+      const inBrowser = from.startsWith("client:");
+      const room = params.room ?? "";
+      if (inBrowser && !testing && !rooms.claim(room)) {
+        return buildRejectTwiml("This call link has expired. Please press call on the website again.");
+      }
+      if (!inBrowser && overCallerLimit(from)) {
         return buildRejectTwiml("You have played a lot of Hot Hold this hour. Please call again later.");
       }
 
-      // Only our own browser test page can choose a setup or ask for a timing call.
-      const testing = config.TEST_CALL_CODE !== "" && from.startsWith("client:");
-      const speech = testing ? SPEECH_OPTIONS[params.stt ?? ""] : undefined;
-
       const sessionId = `hh-${crypto.randomUUID().slice(0, 12)}`;
-      guardrails.registerSession(sessionId, from.startsWith("client:") ? "webrtc" : "pstn");
+      guardrails.start(sessionId, inBrowser ? "webrtc" : "pstn");
       const base = config.PUBLIC_BASE_URL.replace(/\/+$/, "");
       const token = signWsToken({ sessionId, role: "caller" }, config.WS_AUTH_SECRET, 120);
       const sttModel = speech ? speech.model : config.CONVERSATION_RELAY_STT_MODEL;
@@ -154,10 +152,12 @@ export function createRelayGateway(deps: {
         sessionId,
         callSid,
         twiml,
+        room: inBrowser ? room : "",
         connected: false,
         listening: false,
         onVoice: null,
         cut: params.cut ?? "",
+        testing,
         probe: testing && params.probe === "1",
         session: null,
         finish: null,
@@ -224,26 +224,7 @@ export function createRelayGateway(deps: {
   }
 
   function bindProbe(ws: WebSocket, call: ActiveCall): void {
-    const sentences = [
-      "Oh, great, you're back.",
-      "So, how do you feel about working weekends?",
-      "Greg, did they just say they speak fluent dolphin?",
-      "Okay, wait, a minute ago you said you could start on Monday."
-    ];
-    const compare = call.cut === "voices" && deps.deepgram?.ready
-      ? {
-          next: (n: number) => {
-            if (n >= 24) return null;
-            const text = sentences[Math.floor(n / 3) % 4]!;
-            const tts = deps.deepgram!;
-            if (n % 3 === 0) return { label: "elevenlabs", message: { type: "text" as const, token: text, last: true } };
-            const format = n % 3 === 1 ? ("wav" as const) : ("mp3" as const);
-            return { label: `deepgram ${format}`, message: { type: "play" as const, source: tts.urlFor(text, "aura-2-pandora-en", format), loop: 1, preemptible: true } };
-          },
-          record: (label: string, ms: number) => logger.info("voice trial", { label, ms, deepgram: deps.deepgram!.timings.at(-1) })
-        }
-      : undefined;
-    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`, call.cut, compare);
+    const probe = new ProbeSession((m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)), `${config.PUBLIC_BASE_URL.replace(/\/+$/, "")}/audio/silence.wav`, call.cut);
     call.onVoice = () => {
       logger.info("probe event", { call: call.sessionId, type: "voice" });
       probe.onVoice();
@@ -264,6 +245,26 @@ export function createRelayGateway(deps: {
       release(call);
     });
     ws.on("error", (err) => logger.warn("Relay socket error", { error: err.message }));
+  }
+
+  /** Sends the page a new view whenever something changed. */
+  function follow(call: ActiveCall, session: CallSession): { stop: () => void } {
+    if (!call.room) return { stop: () => undefined };
+    let shown = "";
+    const show = () => {
+      const view = session.view();
+      const state = JSON.stringify({ ...view, elapsedSeconds: 0 });
+      if (state === shown) return;
+      shown = state;
+      rooms.publish(call.room, view);
+    };
+    const timer = setInterval(show, 120);
+    return {
+      stop: () => {
+        clearInterval(timer);
+        show();
+      }
+    };
   }
 
   function bind(ws: WebSocket, call: ActiveCall, signed: boolean): void {
@@ -289,16 +290,18 @@ export function createRelayGateway(deps: {
       }
     });
     call.session = session;
+    const show = follow(call, session);
     call.onVoice = () => {
       if (config.LOG_TRANSCRIPTS) logger.info("relay event", { call: call.sessionId, type: "voice" });
       session.onVoice();
     };
     call.finish = () => {
       call.finish = null;
+      show.stop();
       const { game } = session;
       last = telemetry.report(
         game.getEnding()?.id ?? null,
-        config.LOG_TRANSCRIPTS ? { heardByVictoria: game.heardBy("victoria"), heardByGreg: game.heardBy("greg"), ledger: game.ledger.all(), contradictions: game.ledger.allContradictions() } : undefined
+        config.LOG_TRANSCRIPTS && call.testing ? { heardByVictoria: game.heardBy("victoria"), heardByGreg: game.heardBy("greg"), ledger: game.ledger.all(), contradictions: game.ledger.allContradictions() } : undefined
       );
       if (config.NODE_ENV !== "test") {
         try {

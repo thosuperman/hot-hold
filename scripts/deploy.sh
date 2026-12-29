@@ -12,8 +12,8 @@ release="$(date -u +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD)"
 git archive --format=tar.gz HEAD | "${SSH[@]}" "mkdir -p /opt/hot-hold/releases/$release && tar -xz -C /opt/hot-hold/releases/$release"
 # Settings travel over SSH only, and are readable only by root and the service.
 {
-  grep -vE '^(#|$|OPENAI_API_KEY=|NODE_ENV=|PORT=|PUBLIC_BASE_URL=|RUN_REPORT_DIR=|VALIDATE_TWILIO_SIGNATURE=|POC_API_ENABLED=)' .env
-  printf 'NODE_ENV=production\nPORT=3000\nPUBLIC_BASE_URL=https://%s\nRUN_REPORT_DIR=/var/lib/hot-hold\nVALIDATE_TWILIO_SIGNATURE=true\nPOC_API_ENABLED=false\n' "$HOST"
+  grep -vE '^(#|$|OPENAI_API_KEY=|NODE_ENV=|PORT=|PUBLIC_BASE_URL=|RUN_REPORT_DIR=|VALIDATE_TWILIO_SIGNATURE=)' .env
+  printf 'NODE_ENV=production\nPORT=3000\nPUBLIC_BASE_URL=https://%s\nRUN_REPORT_DIR=/var/lib/hot-hold\nVALIDATE_TWILIO_SIGNATURE=true\n' "$HOST"
 } | "${SSH[@]}" "sudo install -m 640 -o root -g hothold /dev/stdin /etc/hot-hold/env"
 
 "${SSH[@]}" "RELEASE=$release bash -s" <<'REMOTE'

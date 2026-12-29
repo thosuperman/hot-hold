@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hot Hold: never trust the hold music</title>
+<meta name="description" content="A comedy game you play by phone. Put your job interviewers on hold, and hear what they really say about you.">
+<meta name="theme-color" content="#8fd0f2">
+<meta property="og:title" content="Hot Hold: never trust the hold music">
+<meta property="og:description" content="A comedy game you play by phone. Put your job interviewers on hold, and hear what they really say about you.">
+<meta property="og:image" content="https://hothold.hayaix.tech/social.png">
+<meta property="og:url" content="https://hothold.hayaix.tech/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-mode="pub">
+<a class="skip" href="#play">Skip to the game</a>
+
+<main id="home">
+  <section class="hero" aria-labelledby="title">
+    <div class="art" id="hero-art"></div>
+    <header class="bar">
+      <a class="logo" href="/" aria-label="Hot Hold, home"><img src="/favicon.svg" alt="" width="36" height="36"><b>Hot Hold</b></a>
+      <nav aria-label="Main"><a href="#how">How to play</a><a href="#endings">Endings</a><a href="#inside">Inside the call</a></nav>
+    </header>
+    <div class="pitch">
+      <h1 id="title"><span class="pub">Never trust the hold music.</span><span class="prv">They think you can't hear this.</span></h1>
+      <p class="lede"><span class="pub">You're in a job interview, by phone, with two AI characters. Put them on hold and they talk about you. You hear every word.</span><span class="prv">Now go back on the line and use it. That's the game.</span></p>
+      <div class="go" id="play">
+        <button class="call" id="call" type="button">Call now</button>
+        <p class="or" id="phone-line" hidden>or dial <a id="phone" href="#"></a></p>
+      </div>
+      <p class="note" id="note" role="status">Free. No account. About five minutes, out loud, in English.</p>
+    </div>
+    <div class="say v" aria-hidden="true"><p class="pub">We're like a family here.</p><p class="prv">Do not mention the weekends.</p></div>
+    <div class="say g" aria-hidden="true"><p class="pub">I love it here. Honestly.</p><p class="prv">I've started talking to the plant.</p></div>
+    <button class="starkey" id="flip" type="button" aria-pressed="false"><b aria-hidden="true">&#10033;</b><span class="pub">Press star</span><span class="prv">Go back</span></button>
+  </section>
+
+  <section class="band how" id="how">
+    <h2>One key. Two conversations.</h2>
+    <ol class="moves">
+      <li><h3>Talk</h3><p>Victoria and Greg interview you. Say anything. They react to it, they remember it, and they notice when your story changes.</p></li>
+      <li><h3>Press <b aria-label="star">&#10033;</b></h3><p>They hear hold music and relax. You hear them: the secrets, the panic, and what they made of your last answer.</p></li>
+      <li><h3>Press it again</h3><p>Now you know something. Ask for more money. Turn them against each other. Just don't let them work out how you know.</p></li>
+    </ol>
+    <p class="tip"><b>Try asking:</b> “How many weekends would I work?” “What happened to the last engineer?” “Greg, are you okay?”</p>
+  </section>
+
+  <section class="band overheard" aria-labelledby="heard">
+    <h2 id="heard">Overheard on hold</h2>
+    <p class="sub">Real lines from our test calls. None of them were written in advance.</p>
+    <div class="quotes" id="quotes"></div>
+  </section>
+
+  <section class="band endings" id="endings">
+    <h2>Ten ways this can go</h2>
+    <p class="sub" id="found-count">Every call deals new secrets, a new salary limit and a new lie to catch you with.</p>
+    <ul class="grid" id="ending-grid"></ul>
+  </section>
+
+  <section class="band inside" id="inside">
+    <h2>Inside the call</h2>
+    <p class="sub">The AI finds the words. It never decides what is true.</p>
+    <div class="wire">
+      <div><h3>Your voice</h3><p>One real phone call through Twilio ConversationRelay, from a browser or a phone.</p></div>
+      <div><h3>The rules</h3><p>Plain code tracks who heard what, the offer, every promise and every secret. Star switches rooms in the same call.</p></div>
+      <div><h3>Two minds</h3><p>Victoria and Greg are prompted apart. Each one knows only what they have actually heard.</p></div>
+      <div><h3>The check</h3><p>Every sentence is checked before it's spoken, so nobody blurts out a secret or promises what isn't on offer.</p></div>
+    </div>
+    <p class="foot-note">While you're on hold, nothing you say reaches either of them. That's enforced in code, not requested in a prompt.</p>
+  </section>
+
+  <footer class="band">
+    <p><b>Hot Hold</b> was made for the Twilio Voice AI Hackathon.</p>
+    <p>Victoria, Greg and Apex are fictional, and both voices are AI. Calls are not recorded. We keep timings, counts and the ending you reached, never your words. During the call, speech is processed by Twilio, its speech providers and the AI model that writes the lines.</p>
+  </footer>
+</main>
+
+<main id="game" hidden aria-label="The call">
+  <div class="art" id="game-art"></div>
+  <header class="top">
+    <p class="state" id="state" role="status">Connecting</p>
+    <p class="offer" id="offer"></p>
+    <button class="hang" id="hang" type="button">Hang up</button>
+  </header>
+  <div class="caption" id="caption"><p class="who-says" id="who"></p><p id="line"></p></div>
+  <aside class="book" id="book" aria-label="Your notebook">
+    <section><h2>What you know</h2><ul id="secrets"></ul></section>
+    <section><h2>What they remember</h2><ul id="claims"></ul></section>
+  </aside>
+  <div class="keys">
+    <button class="starkey big" id="star" type="button" disabled><b aria-hidden="true">&#10033;</b><span id="star-label">Hold</span></button>
+    <p id="hint">Allow the microphone. Headphones are best.</p>
+  </div>
+</main>
+
+<main id="after" hidden aria-labelledby="end-title">
+  <section class="result">
+    <p class="kind" id="end-kind"></p>
+    <h1 id="end-title" tabindex="-1"></h1>
+    <p id="end-summary"></p>
+    <div class="go"><button class="call" id="again" type="button">Call again</button><button class="plain" id="card" type="button">Save a picture</button><button class="plain" id="home-btn" type="button">Back</button></div>
+    <div class="lists"><section><h2>You found</h2><ul id="end-found"></ul></section><section id="missed-box"><h2>You missed</h2><ul id="end-missed"></ul></section></div>
+  </section>
+  <section class="tape"><h2>The hold tape</h2><p class="sub">Only on this screen. It's gone when you close the page.</p><ol id="tape"></ol></section>
+</main>
+
+<script src="/vendor/voice-sdk.js" defer></script>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

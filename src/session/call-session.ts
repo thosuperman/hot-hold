@@ -109,6 +109,13 @@ export interface CallSessionOptions {
  * owner of the floor: `generation`. Anything that takes the floor raises it, and
  * work started under an older generation stops before it can speak.
  */
+/** What the player's own web page shows during the call. */
+export type LiveView = ReturnType<Game["snapshot"]> & {
+  /** The line being spoken, up to the last word that was played. */
+  now: { speaker: VoiceId; text: string; private: boolean } | null;
+  over: boolean;
+};
+
 export class CallSession {
   readonly game: Game;
   private readonly writer: LineWriter;
@@ -148,6 +155,7 @@ export class CallSession {
   private promptAt: number | null = null;
   private quietFrom: number | null = null;
   private cutAt: number | null = null;
+  private lastPrompt = "";
   /** Resolves when the reader has answered, or has taken too long. */
   private gate: Promise<unknown> | null = null;
   private bargeAt: number | null = null;
@@ -188,6 +196,16 @@ export class CallSession {
         this.telemetry.count("relayErrors");
         break;
     }
+  }
+
+  view(): LiveView {
+    const s = this.speech;
+    const heard = s && s.audioStartedAt !== null ? withoutDelivery(s.played).trim() : "";
+    return {
+      ...this.game.snapshot(),
+      now: s && s.audioStartedAt !== null ? { speaker: s.voice, text: heard, private: s.beat?.visibility === "private" } : null,
+      over: this.closed
+    };
   }
 
   /** The caller hung up or the connection dropped. Safe to call twice. */
@@ -269,7 +287,10 @@ export class CallSession {
     this.keyAt = null; // The reply answers the caller, not the key.
     const question = this.reader ? this.game.lastPublicLine() : undefined;
     const beats = this.game.onPlayer(text);
-    const reading = question === undefined ? null : this.readCloser(text, question, beats);
+    // A pause can split one sentence in two. Recognition then starts the second half in lower case.
+    const whole = /^[a-z]/.test(text) && this.lastPrompt ? `${this.lastPrompt.replace(/[.,!?]+$/, "")} ${text}` : text;
+    this.lastPrompt = whole;
+    const reading = question === undefined ? null : this.readCloser(whole, question, beats);
     // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
     this.gate = reading && isSmallTalk(beats) ? Promise.race([reading, pause(this.t.readerWaitMs)]) : null;
     void this.run((gen) => this.speakBeats(beats, gen));
