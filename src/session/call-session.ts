@@ -754,7 +754,8 @@ export class CallSession {
   }
 }
 
-const CORRECTING = /\b(sorry|wait|no wait|actually|i misspoke|scratch that|correction|i mean|let me rephrase( that)?)[.,!]*$/i;
+/** Words that only announce a correction. "I can't move. Sorry." is not one. */
+const CORRECTING = /^(\W*(sorry|wait|no|actually|i misspoke|scratch that|correction|i mean|let me rephrase( that)?)\b)+\W*$/i;
 
 function isSmallTalk(beats: Beat[]): boolean {
   return beats.length === 1 && SMALL_TALK.has(beats[0]!.kind);

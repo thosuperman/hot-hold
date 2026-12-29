@@ -428,10 +428,10 @@ describe("facts read while the reply is written", () => {
     await pastIntro(r);
     r.say("What does Greg do?");
     r.say("on weekends.");
-    for (const line of ["I like trains.", "Sorry.", "I misspoke.", "I hate trains.", "They are loud."]) r.say(line);
+    for (const line of ["I like trains.", "Sorry.", "I misspoke.", "I hate trains, sorry.", "They are loud."]) r.say(line);
     await r.until(() => seen.length === 7, "seven readings");
     expect(seen.slice(0, 3)).toEqual(["What does Greg do?", "What does Greg do on weekends.", "I like trains."]);
-    expect(seen.slice(5)).toEqual(["Sorry I misspoke I hate trains.", "They are loud."]);
+    expect(seen.slice(5)).toEqual(["Sorry I misspoke I hate trains, sorry.", "They are loud."]);
   });
 
   it("carries on if the reader fails", async () => {

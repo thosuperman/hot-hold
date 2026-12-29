@@ -51,7 +51,7 @@ const remember = {
 // ------------------------------------------------------------------ hold music
 
 const music = (() => {
-  let ctx, gain, timer;
+  let ctx, gain, timer, tap;
   const TUNE = [523, 659, 784, 659, 587, 698, 880, 698, 494, 587, 784, 587, 523, 659, 784, 1047];
   const note = (f, at, length, level, type) => {
     const o = ctx.createOscillator();
@@ -79,11 +79,18 @@ const music = (() => {
       void ctx.resume();
       gain = ctx.createGain();
       gain.connect(ctx.destination);
+      if (tap) gain.connect(tap);
       gain.gain.setValueAtTime(level, ctx.currentTime);
       gain.gain.linearRampToValueAtTime(quiet, ctx.currentTime + 1.2);
       const play = () => bar(ctx.currentTime + 0.05);
       play();
       timer = setInterval(play, TUNE.length * 240);
+    },
+    /** The music as a stream, for a recording. */
+    tap() {
+      ctx ??= new AudioContext();
+      tap ??= ctx.createMediaStreamDestination();
+      return tap.stream;
     },
     stop() {
       clearInterval(timer);
@@ -147,7 +154,7 @@ fetch("/api/status")
 
 // ------------------------------------------------------------------------ call
 
-let device, call, stream, view, finished, stopRecording;
+let device, call, stream, view, finished, recording;
 
 function show(id) {
   for (const s of ["home", "game", "after"]) $(s).hidden = s !== id;
@@ -162,7 +169,7 @@ async function start() {
   $("call").disabled = $("again").disabled = true;
   try {
     if (!window.Twilio) throw new Error("The phone could not load. Check your connection and reload the page.");
-    if (location.hash === "#record") stopRecording = await (await import("/record.js")).recordCall();
+    if (location.hash === "#record") recording = await (await import("/record.js")).recordCall();
     // Ask first, so that a refusal does not use up a call.
     const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const t of mic.getTracks()) t.stop();
@@ -181,6 +188,7 @@ async function start() {
       $("star").disabled = false;
       $("hint").textContent = "Press star to skip the introduction.";
       follow(ticket.room);
+      for (const s of recording ? [call.getRemoteStream(), call.getLocalStream(), music.tap()] : []) recording.add(s);
     });
     call.on("disconnect", () => setTimeout(finish, 900));
     call.on("error", (e) => fail(problem(e)));
@@ -207,8 +215,8 @@ function hangUp() {
   call?.disconnect();
   delete body.dataset.speaking;
   // A few seconds more, so that the ending is in the picture.
-  if (stopRecording) setTimeout(stopRecording, 6_000);
-  stopRecording = null;
+  if (recording) setTimeout(recording.stop, 6_000);
+  recording = null;
 }
 
 function blank() {
