@@ -1,6 +1,6 @@
 """Builds the demo video from one recorded call. Usage: build.py <submission folder> <edit.json> <out.mp4>
 Needs ffmpeg, Google Chrome and DEEPGRAM_API_KEY (for the closing narration)."""
-import base64, functools, http.server, json, os, pathlib, subprocess as sp, sys, threading, urllib.parse, urllib.request
+import base64, functools, http.server, json, os, pathlib, re, subprocess as sp, sys, threading, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
@@ -65,4 +65,43 @@ with ThreadPoolExecutor(3) as pool:
     parts = list(pool.map(segment, enumerate(edit["cuts"]))) + list(pool.map(ending, enumerate(cards)))
 (tmp / "parts.txt").write_text("".join(f"file '{p}'\n" for p in parts))
 run("ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", tmp / "parts.txt", "-c:v", "copy", "-af", VOICE, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
+
+def captions():
+    """Subtitles from the call's own transcript, moved to where each cut ended up."""
+    take = (root / edit["take"]).parent
+    views, frames = json.load(open(take / "views.json")), json.load(open(take / "frames.json"))
+    zero = views["t"] / 1000 - frames["frames"][0][0]
+    said, open_line, seen = [], None, 0
+    for ms, v in views["v"]:
+        t, now = zero + ms / 1000, v.get("now")
+        if now and now["text"] and (open_line is None or open_line[2] != now["speaker"]): open_line = [t, t, now["speaker"], now["text"]]
+        if now and open_line: open_line[1], open_line[3] = t, now["text"]
+        for l in v["lines"][seen:]:
+            seen += 1
+            words = l["text"].split()
+            if l["speaker"] == "player": said.append([t - max(1.2, len(words) * .36) - .8, t, "Caller", l["text"]])
+            elif len(words) > 1: said.append([open_line[0] if open_line and open_line[2] == l["speaker"] else t - len(words) * .36, t, l["speaker"].title(), l["text"]])
+            open_line = None
+    if open_line: said.append([open_line[0], open_line[1] + 2, open_line[2].title(), open_line[3]])
+    cues, at = [], 0.0
+    for a, b in edit["cuts"]:
+        for s, e, who, text in said:
+            # Long lines are split at sentences, in proportion to their length.
+            bits = [x for x in re.split(r"(?<=[.?!])\s+", text) if x]; total = sum(map(len, bits)); c = s; first = True
+            for bit in bits:
+                d = (e - s) * len(bit) / total; s2, e2 = max(c, a), min(c + d, b); c += d
+                if e2 - s2 < d / 2: continue
+                cues.append([at + s2 - a, at + e2 - a, f"{who}: {bit}" if first else bit]); first = False
+        at += b - a
+    for i, card in enumerate(edit["tail"]):
+        d = length(says[i]); bits = re.split(r"(?<=[.?!])\s+", card["say"]); total = sum(map(len, bits)); c = at + .35
+        for bit in bits:
+            cues.append([c, c + d * len(bit) / total, bit]); c += d * len(bit) / total
+        at += d + 1.1
+    cues.sort()
+    for x, y in zip(cues, cues[1:]): x[1] = min(x[1], y[0])
+    stamp = lambda t: f"{int(t//3600):02}:{int(t%3600//60):02}:{int(t%60):02},{int(t%1*1000):03}"
+    out.with_suffix(".srt").write_text("\n".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{x}\n" for i, (a, b, x) in enumerate((c for c in cues if c[1] - c[0] > .2), 1)))
+
+captions()
 print(out, round(length(out), 1), "s", out.stat().st_size // 1_000_000, "MB")
