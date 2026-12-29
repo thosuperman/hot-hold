@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hot Hold test call</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; background: #14161a; color: #f2f2ef; max-width: 26rem; margin: 3rem auto; padding: 0 1.25rem; }
+  button { font: inherit; font-weight: 600; width: 100%; padding: 1rem; margin: .4rem 0; border: 0; border-radius: .6rem; background: #f2f2ef; color: #14161a; cursor: pointer; }
+  #star { background: #e8a33d; font-size: 1.4rem; }
+  button:disabled { opacity: .35; cursor: default; }
+  button:focus-visible { outline: 3px solid #7db7ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Hot Hold test call</h1>
+<p>Use headphones. This is a real Twilio call and costs about 8 cents a minute.</p>
+<p id="status" role="status">Ready.</p>
+<button id="call">Call</button>
+<button id="star" disabled>&#10033; Star: hold or return</button>
+<button id="end" disabled>Hang up</button>
+<p>Star presses: <span id="count">0</span></p>
+<script src="/vendor/voice-sdk.js"></script>
+<script src="/test/probe.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let device, call, presses = 0;
+  const show = (text) => { $("status").textContent = text; };
+  const live = (on) => { $("call").disabled = on; $("star").disabled = !on; $("end").disabled = !on; };
+  $("call").onclick = async () => {
+    $("call").disabled = true;
+    show("Connecting...");
+    try {
+      const res = await fetch("/api/test/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: location.hash.slice(1) })
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      device?.destroy();
+      device = new Twilio.Device(body.token, { codecPreferences: ["opus", "pcmu"] });
+      device.on("error", (e) => show(`Error ${e.code}: ${e.message}`));
+      call = await device.connect();
+      call.on("accept", () => { live(true); show("On the call."); });
+      call.on("disconnect", () => { live(false); show("Call ended."); });
+      call.on("error", (e) => { live(false); show(`Error ${e.code}: ${e.message}`); });
+    } catch (e) {
+      live(false);
+      show(`Could not call: ${e.message}`);
+    }
+  };
+  $("star").onclick = () => { call?.sendDigits("*"); $("count").textContent = ++presses; };
+  $("end").onclick = () => call?.disconnect();
+  addEventListener("keydown", (e) => { if (e.key === "*" && !$("star").disabled) $("star").click(); });
+</script>
+</body>
+</html>

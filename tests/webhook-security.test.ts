@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import {
   createTwilioSignatureMiddleware,
-  IdempotencyGuard,
   signWsToken,
   verifyWsToken
 } from "../src/telephony/webhook-security.js";
@@ -13,11 +12,11 @@ import {
 describe("webhook-security", () => {
   it("signs and verifies WebSocket tokens and rejects tampered or expired tokens", () => {
     const secret = "test-secret-key-123456";
-    const token = signWsToken({ sessionId: "hh-1", role: "npc_a" }, secret, 60);
+    const token = signWsToken({ sessionId: "hh-1", role: "caller" }, secret, 60);
     const verified = verifyWsToken(token, secret);
     expect(verified).not.toBeNull();
     expect(verified?.sessionId).toBe("hh-1");
-    expect(verified?.role).toBe("npc_a");
+    expect(verified?.role).toBe("caller");
 
     // Wrong secret
     expect(verifyWsToken(token, "wrong-secret-key-123456")).toBeNull();
@@ -26,7 +25,7 @@ describe("webhook-security", () => {
     expect(verifyWsToken(`${token}x`, secret)).toBeNull();
 
     // Expired token
-    const expired = signWsToken({ sessionId: "hh-1", role: "npc_a" }, secret, -10);
+    const expired = signWsToken({ sessionId: "hh-1", role: "caller" }, secret, -10);
     expect(verifyWsToken(expired, secret)).toBeNull();
   });
 
@@ -91,12 +90,5 @@ describe("webhook-security", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-  });
-
-  it("deduplicates repeated callback keys within TTL", () => {
-    const guard = new IdempotencyGuard(1000);
-    expect(guard.claim("ev-1", 100)).toBe(true);
-    expect(guard.claim("ev-1", 500)).toBe(false);
-    expect(guard.claim("ev-1", 1200)).toBe(true);
   });
 });

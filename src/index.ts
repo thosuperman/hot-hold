@@ -4,23 +4,15 @@ import { createLogger } from "./observability/logger.js";
 import { createHotHoldServer } from "./server.js";
 
 const config = loadConfig();
-const logger = createLogger("hot-hold-main");
+const logger = createLogger("hot-hold");
 const server = createHotHoldServer({ config, logger });
 
-server.httpServer.listen(config.PORT, () => {
-  logger.info("Hot Hold Phase 1 PoC server listening", {
-    port: config.PORT,
-    audioRoutingMode: config.AUDIO_ROUTING_MODE,
-    publicBaseUrl: config.PUBLIC_BASE_URL,
-    pocDialerUrl: `http://localhost:${config.PORT}/poc`
-  });
-});
+server.httpServer.listen(config.PORT, () => logger.info("Hot Hold is open", { port: config.PORT }));
 
-const shutdown = async () => {
-  logger.info("Shutting down Hot Hold server...");
+const stop = async () => {
+  logger.info("Closing");
   await server.close();
   process.exit(0);
 };
-
-process.on("SIGINT", () => void shutdown());
-process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void stop());
+process.on("SIGTERM", () => void stop());

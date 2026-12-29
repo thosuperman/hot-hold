@@ -1,0 +1,20 @@
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - npm ci --no-audit --no-fund 2>&1 | tail -3
+  build:
+    commands:
+      - |
+        npx tsc --noEmit > /tmp/types.log 2>&1 & T=$!
+        npx vitest run --reporter=verbose > /tmp/tests.log 2>&1 & V=$!
+        npm audit --omit=dev > /tmp/audit.log 2>&1 & A=$!
+        npx tsx src/tools/sample.ts > /tmp/sample.log 2>&1 & S=$!
+        wait $S; SS=$?; wait $T; TS=$?; wait $V; VS=$?; wait $A; AS=$?
+        echo "=== TYPES $TS"; cat /tmp/types.log
+        echo "=== TESTS $VS"; sed 's/\x1b\[[0-9;]*m//g' /tmp/tests.log | grep -v "✓" | tail -230
+        echo "=== AUDIT $AS"; tail -30 /tmp/audit.log
+        echo "=== SAMPLE $SS"; cat /tmp/sample.log
+        [ $TS -eq 0 ] && [ $VS -eq 0 ] && [ $SS -eq 0 ]

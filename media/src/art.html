@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Hot Hold artwork</title>
+<link rel="stylesheet" href="/public/site/style.css">
+<style>
+@font-face{font-family:Anybody;src:url(/public/site/fonts/anybody.woff2);font-weight:100 900;font-stretch:50% 150%}
+@font-face{font-family:"Instrument Sans";src:url(/public/site/fonts/instrument.woff2);font-weight:400 700}
+html,body{height:100%;overflow:hidden}*,*::before{animation:none!important;transition:none!important}
+.split{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr}
+.half{position:relative;overflow:hidden;background:var(--bg)}
+.half .art{inset:auto auto 0 0;width:100vw;height:var(--h)}.half+.half .art{left:-50vw}
+[data-mode=pub] .prv,[data-mode=prv] .pub{display:none}
+.words{position:absolute;left:5vw;right:5vw;top:5vh;display:flex;justify-content:space-between;align-items:start}
+.words h1{font-size:9.4vw;font-stretch:112%;color:#fff;background:#ff4b33;padding:.2em .24em .12em;border-radius:.16em;white-space:nowrap}
+.tag{position:absolute;font:900 3.3vw/1.05 Anybody;padding:.5em .7em;border-radius:.6em;background:#fff;color:#1d1838}
+.solo{position:absolute;inset:0;background:var(--bg)}
+.logo-l{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw;background:#8fd0f2;color:#1d1838}.logo-l img{width:22vw}.logo-l b{font:900 13vw/.86 Anybody;font-stretch:112%}
+/* diagram */
+.dia{position:absolute;inset:0;background:#fff;color:#1d1838;padding:56px 72px;font-size:25px;line-height:1.35}
+.dia h1{font-size:66px;margin-bottom:6px}.dia>p{font-size:28px}
+.lane{position:absolute;border-radius:28px;padding:28px 30px}.lane h2{font-size:34px;font-stretch:100%!important;margin-bottom:12px}.lane p+p{margin-top:12px}
+.flow{position:absolute;overflow:visible;left:0;top:0;width:1800px;height:1200px;pointer-events:none}.flow path{fill:none;stroke:#1d1838;stroke-width:6}.flow text{font:700 23px "Instrument Sans";fill:#1d1838}
+</style></head><body>
+<script type="module">
+import { scene } from "/public/site/scene.js";
+const q=new URLSearchParams(location.search); const v=q.get("v");
+const both=(top,h)=>`<div class="split" style="--h:${h}"><div class="half" data-mode="pub" id="a"><div class="art">${scene("")}</div></div><div class="half" data-mode="prv" id="b"><div class="art">${scene("")}</div></div></div>${top}`;
+const vars=(el,m)=>{const s=[...document.styleSheets].flatMap(x=>[...x.cssRules]).find(r=>r.selectorText===`body[data-mode="${m}"]`||r.selectorText===`body[data-mode=${m}]`);for(const p of s.style) el.style.setProperty(p,s.style.getPropertyValue(p));};
+if(v==="cover"||v==="social"||v==="thumb"){
+  const title=v==="thumb"?`<div class="words"><h1 style="font-size:7vw">I put them on hold.</h1></div><p class="tag" style="left:3vw;bottom:4vh">“We're a family.”</p><p class="tag" style="right:2vw;top:27vh;max-width:6.6em;background:#ff4b33;color:#fff">They forgot I can hear.</p>`
+    :`<div class="words"><h1>Hot Hold</h1></div><p class="tag" style="right:4vw;bottom:5vh;max-width:9.6em">Never trust the hold music.</p>`;
+  document.body.innerHTML=both(title,v==="social"?"76vh":"80vh");
+  vars(document.getElementById("a"),"pub");vars(document.getElementById("b"),"prv");
+}
+if(v==="logo") document.body.innerHTML=`<div class="logo-l"><img src="/public/site/favicon.svg" alt=""><b>Hot<br>Hold</b></div>`;
+if(v==="cast"){document.body.innerHTML=both("","92vh");vars(document.getElementById("a"),"pub");vars(document.getElementById("b"),"prv");}
+if(v==="diagram"){const L=(x,y,w,h,bg,fg,t,...p)=>`<div class="lane" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};color:${fg}"><h2>${t}</h2>${p.map(z=>`<p>${z}</p>`).join("")}</div>`;
+ document.body.innerHTML=`<div class="dia"><h1>One call, two rooms</h1><p>Hot Hold runs on a single Twilio call. The hold is a game rule, not a phone feature.</p>
+ ${L(72,220,330,310,"#8fd0f2","#1d1838","The player","A phone, or the browser through the Twilio Voice SDK","Speech, and the star key")}
+ ${L(560,220,460,310,"#ff4b33","#fff","Twilio","<b>ConversationRelay:</b> speech to text, three voices, star key, interruptions","<b>Media Streams:</b> a copy of the player's audio, to stop talking sooner")}
+ ${L(1180,190,548,370,"#32104a","#ffe9dc","The gate","<b>Public:</b> speech goes to the game.","<b>On hold:</b> speech is dropped before anything reads it. The characters talk to each other.","Signed webhooks and one-time connection addresses. Limits on calls, minutes and daily cost.")}
+ ${L(1180,650,548,440,"#ffd84d","#1d1838","The rules (plain code)","Who heard what. Every promise, offer and claim, with exact quotes.","Decides leaks, offers, contradictions, suspicion and the ten endings.","A deal closes only on a clear yes to terms that were read out.")}
+ ${L(560,650,460,440,"#8fd0f2","#1d1838","The words (AI)","<b>Victoria</b> and <b>Greg</b> are prompted apart, each with only what they have heard.","<b>Reader:</b> small questions find claims. A second check comes before any accusation.","<b>Check:</b> every sentence is tested for secrets and false promises before it is spoken.")}
+ ${L(72,650,330,440,"#efeaf6","#1d1838","The live page","Follows the call: captions, a notebook and the hold tape.","Shows only what the player has already heard.","Kept in memory, then forgotten.")}
+ <svg class="flow"><defs><marker id="m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:#1d1838;stroke:none"/></marker></defs>
+ <path d="M412 375H548" marker-start="url(#m)" marker-end="url(#m)"/><text x="446" y="355">voice</text>
+ <path d="M1030 375H1168" marker-start="url(#m)" marker-end="url(#m)"/><text x="1034" y="355">WebSocket</text>
+ <path d="M1454 570V638" marker-start="url(#m)" marker-end="url(#m)"/>
+ <path d="M1168 870H1032" marker-start="url(#m)" marker-end="url(#m)"/><text x="1062" y="850">lines</text>
+ <path d="M1300 1100v34H237v-32" marker-end="url(#m)"/><text x="640" y="1168">only what the player has heard</text>
+ <path d="M237 640V542" marker-end="url(#m)"/></svg></div>`;}
+</script></body></html>

@@ -1,57 +1,64 @@
+![Hot Hold: never trust the hold music](media/cover.png)
+
 # Hot Hold
 
 **Never trust the hold music.**
 
-Hot Hold is a voice-first interactive dark comedy built for the Twilio Voice AI Hackathon (Track 2: The Voice-First NPC). You dial into a live final-round job interview with two AI interviewers — **Victoria** (Hiring VP) and **Greg** (Principal Engineer) — press `*` to trigger a **fake hold** (`Muted=true` while continuing to hear them conspire behind your back), then unmute mid-sentence to confront them with what you overheard.
+A comedy game you play by phone. You are in a final job interview with two AI characters, Victoria and Greg. Press star to put them on hold. They think you can't hear them, so they talk about you. You hear every word. Press star again, and use it.
 
-## Current Phase
+**Play it:** [hothold.hayaix.tech](https://hothold.hayaix.tech). No account needed. Use headphones.
 
-- **Section 1 (Repository Setup):** Complete (MIT license, modular TypeScript architecture, `.env.example`, required `docs/`, automated test suite).
-- **Section 2 (Phase 1 Technical Validation Harness — Gates H1–H6):** Harness implemented and verified by automated tests; **live PSTN + WebRTC verification requires Twilio credentials and physical handsets** (see [`docs/POC_RESULTS.md`](docs/POC_RESULTS.md) and [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md)).
+Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 
-## Architecture Overview
+## For judges: a three-minute tour
 
-Core subsystems are strictly decoupled under `src/`:
+1. Press **Call now** and allow the microphone. Press star (`*`) to skip the introduction.
+2. Say something odd about yourself, such as "I once lost a chess game to a pigeon."
+3. Press star. Listen to what they make of it, and wait for a secret.
+4. Press star again. Ask about the secret, but don't say how you know.
+5. Ask for more money and free weekends. Accept only when you like the terms.
 
-- `src/telephony/` — Twilio REST adapter (`To=app:AP...` 1-CPS staggered joins, `Muted=true/false`, WebRTC `AccessToken`, conference cleanup), TwiML builders, `X-Twilio-Signature` validation, and idempotency guards.
-- `src/audio-routing/` — Swappable routing adapters:
-  - `conference-mute-adapter.ts`: Primary `<Dial hangupOnStar="true"><Conference beep="false" endConferenceOnExit="false">` + REST `Muted=true/false` path.
-  - `media-streams-fallback.ts`: Fallback A single-leg bidirectional `<Connect><Stream>` with native RFC 2833 `*` DTMF events, inbound µ-law frame gating, and `clear`/`mark` barge-in.
-  - `whisper-wire-seam.ts`: Architectural seam preserving final fallback compatibility without building a second product.
-- `src/floor-control/` — Redis-backed (`ioredis`) and in-memory atomic speaker mutex (`FloorControlStore`) + backend text-bus `TurnManager` (hard turn cap, 30s safety timeout, `StopSpeaking` + duration fallback timer).
-- `src/npc/` — Isolated `CharacterMemory` (`public_transcript` vs `[CALLER ON HOLD — CALLER CANNOT HEAR THIS]` private transcript), typed `ConversationRelay` protocol, and `NpcOrchestrator`.
-- `src/game/` — Deterministic `GameStateMachine` (randomized secrets, suspicion meter, confrontation scoring, 4 endings), `SessionGuardrails` (concurrency, duration, daily spend cap), and the *Final Round at Apex Corp* scenario (`scenario-apex.ts`).
-- `src/poc/` — Gate H1–H6 telemetry collector (`telemetry.ts`) + browser WebRTC dialer (`public/poc/index.html`).
+To see the memory at work, say "I love working weekends" and later "I never work weekends."
 
-## Quick Start
+## Why it has to be a phone call
+
+The whole game is one rule of phone calls: when you're on hold, nobody is listening. Hot Hold breaks that rule. There is nothing to read and nothing to choose from. You listen, you interrupt, and your voice is the only controller.
+
+## How it works
+
+![One call, two rooms](media/architecture.png)
+
+- **One call.** A single Twilio ConversationRelay connection carries three voices. "Hold" is a game rule, so switching takes well under a second.
+- **Code decides, AI speaks.** Plain code owns the offer, the secrets, the memory and the endings. The model only finds the words.
+- **Two minds.** Victoria and Greg are prompted apart, each with only what they have heard. If Greg mutters something alone, Victoria really doesn't know.
+- **A real hold.** While you're on hold, your speech is dropped before anything reads it.
+- **Nothing slips out.** Every sentence is checked for secrets and false promises before it is spoken.
+
+## Run it
+
+You need Node.js 20 or newer.
 
 ```bash
 npm install
 cp .env.example .env
-# Fill in Twilio credentials and PUBLIC_BASE_URL in .env
-
-npm run typecheck
-npm test
-npm run dev
+npm run play
 ```
 
-When running locally with a tunnel (`ngrok http 3000` or `cloudflared tunnel --url http://localhost:3000`):
+`npm run play` is a text version for the terminal. Type to speak, and enter `*` for hold. It works without any keys, using the authored lines. For real calls, see [DEPLOYMENT](docs/DEPLOYMENT.md).
 
-- Health check: `GET /health`
-- Browser WebRTC PoC dialer: `GET /poc`
-- Twilio Voice webhook (PSTN): `POST /webhooks/voice`
-- Twilio TwiML App webhook (`To=app:AP...` + WebRTC): `POST /webhooks/twiml-app`
-- Gate H1–H6 session telemetry: `GET /api/poc/sessions/:sessionId/metrics`
+```bash
+npm run typecheck
+npm test
+```
 
-## Documentation
+## Read more
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Module boundaries, telephony topology, fallback architecture, and security controls.
-- [`docs/POC_RESULTS.md`](docs/POC_RESULTS.md) — Gates H1–H6 verification matrix (strictly distinguishing doc-verified, automated-test-verified, real-Twilio-verified, and requires-human-verification).
-- [`docs/TEST_EVIDENCE.md`](docs/TEST_EVIDENCE.md) — Automated test suite results and exact live-call execution protocol for Gates H1–H6.
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Local tunnel + Twilio Console setup and production deployment guide.
-- [`docs/DEVPOST_SUBMISSION.md`](docs/DEVPOST_SUBMISSION.md) — Hackathon submission package template.
-- [`docs/PROGRESS.md`](docs/PROGRESS.md) — Running milestone log.
+- [Architecture](docs/ARCHITECTURE.md)
+- [Game design](docs/GAME_DESIGN.md)
+- [Test evidence](docs/TEST_EVIDENCE.md), including what missed its target
+- [Security and privacy](docs/SECURITY.md)
+- [Costs](docs/COSTS.md)
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+Code and artwork: MIT, see [LICENSE](LICENSE). Fonts: SIL Open Font License, see [public/site/fonts](public/site/fonts).

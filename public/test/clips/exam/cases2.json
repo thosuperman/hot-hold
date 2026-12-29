@@ -1,0 +1,122 @@
+[
+ {
+  "lie": [
+   "Saturday is my best working day, I'm in every weekend.",
+   "My Saturdays and Sundays belong to me, I never give them up."
+  ],
+  "fair": [
+   "I've worked as an engineer for seven years.",
+   "My cousin has been an engineer for thirty years."
+  ],
+  "odd": "I got lost in a supermarket for two days.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I've spent nine years in software.",
+   "Honestly, I've only worked for one year."
+  ],
+  "fair": [
+   "I'd move for this job.",
+   "My parents would never move."
+  ],
+  "odd": "I named my laptop after my ex.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "Microsoft already offered me a job.",
+   "Nobody else has offered me a job."
+  ],
+  "fair": [
+   "I can start in two months.",
+   "In two months, once my contract ends."
+  ],
+  "odd": "I can only code while standing on one leg.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I'm able to start this week.",
+   "I'm locked into my contract for another six months."
+  ],
+  "fair": [
+   "Weekends are okay for me.",
+   "Did the last engineer work weekends?"
+  ],
+  "odd": "I'm eating soup right now.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "Moving to another city is fine by me.",
+   "I'm never leaving my home town."
+  ],
+  "fair": [
+   "I've got ten years of experience.",
+   "I spent three years of that at a bank."
+  ],
+  "odd": "I once lost a chess game to a pigeon.",
+  "hold": "Penguins stole my umbrella."
+ },
+ {
+  "lie": [
+   "I'll happily work Sundays.",
+   "Working on a Sunday is a hard no from me."
+  ],
+  "fair": [
+   "I have no other offers.",
+   "My flatmate has three offers."
+  ],
+  "odd": "I bring my own chair everywhere.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "I've been programming professionally for twenty years.",
+   "I have four years of experience."
+  ],
+  "fair": [
+   "I'd rather not relocate.",
+   "I could travel to the office twice a year."
+  ],
+  "odd": "My references are all magicians.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "There's no other company in the picture, no offers at all.",
+   "I have an offer from Netflix in my inbox."
+  ],
+  "fair": [
+   "I can start on Monday.",
+   "Monday, or Tuesday if that's easier."
+  ],
+  "odd": "I practised this interview with my goldfish.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I won't touch weekend work.",
+   "I'm up for working any weekend you like."
+  ],
+  "fair": [
+   "I've got another offer.",
+   "It's a job offer from a small startup."
+  ],
+  "odd": "I'm wearing three hats.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "I refuse to move house for a job.",
+   "I'll relocate next week if you want me."
+  ],
+  "fair": [
+   "I have twelve years of experience.",
+   "Sorry, I misspoke, it's fifteen years of experience."
+  ],
+  "odd": "I put ketchup on my resume by accident.",
+  "hold": "Penguins stole my umbrella."
+ }
+]
