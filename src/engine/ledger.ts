@@ -109,6 +109,14 @@ export class Ledger {
     return null;
   }
 
+  /** Records a contradiction on a subject that has no value to compare. */
+  addClash(earlier: Statement, later: NewStatement): Contradiction {
+    const statement: Statement = { ...later, id: `s${this.entries.length + 1}`, supersedes: earlier.id };
+    this.entries.push(statement);
+    earlier.status = "superseded";
+    return this.recordContradiction(earlier, statement, false);
+  }
+
   /** The earlier quote that this value would contradict, if any. */
   wouldContradict(speaker: Speaker, topic: Topic, value: Statement["value"]): string | null {
     const previous = this.latestComparable(speaker, topic, "public");

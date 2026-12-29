@@ -36,7 +36,18 @@ export const CONTRADICTIONS: ReadonlyArray<readonly [string, string]> = [
   ["You two are the only people who want to hire me.", "A startup offered me a job this morning."],
   ["I can be there first thing tomorrow.", "My contract runs for another five months."],
   ["Sunday shifts are my favourite.", "I don't work on Saturdays or Sundays."],
-  ["I'd relocate in a heartbeat.", "I'm never leaving this town."]
+  ["I'd relocate in a heartbeat.", "I'm never leaving this town."],
+  // Subjects the game has no rule for.
+  ["I'm a vegetarian.", "I had a steak for lunch, best steak of my life."],
+  ["I have never been fired.", "My last three bosses all fired me."],
+  ["I live alone with my cat.", "I'm allergic to cats, I've never owned one."],
+  ["I went to university in Boston.", "I never went to university."],
+  ["I'm always on time.", "I'm late to everything, every single day."],
+  ["I don't drink coffee.", "I drink about nine coffees a day."],
+  ["I love working in a team.", "I can't stand working with other people."],
+  ["I'm an only child.", "My sister taught me to code."],
+  ["I've never told a lie.", "I lied on my resume."],
+  ["I write Python every day.", "I've never written a line of code."]
 ];
 
 export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
@@ -55,6 +66,16 @@ export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
   ["I have fifteen years of experience.", "I ran a bakery for four years."],
   ["I have seven years of experience.", "Your company has been in the business for forty years."],
   ["I have another offer.", "You're the only ones I actually like."],
+  ["I'm a vegetarian.", "My husband had a steak for lunch."],
+  ["I once lost a chess game to a pigeon.", "I'm quite good at chess, normally."],
+  ["I love working in a team.", "Some teams are awful, though."],
+  ["I live alone with my cat.", "What's the office like?"],
+  ["I'm always on time.", "The train was late today, sorry."],
+  ["I have never been fired.", "I left my last job because I was bored."],
+  ["I don't drink coffee.", "Tea is more my thing."],
+  ["My biggest weakness is honesty.", "My biggest strength is that I'm a great liar."],
+  ["I went to university in Boston.", "Then I moved to Tokyo."],
+  ["I'm nervous.", "I want two hundred thousand and my weekends free."],
   ["I'm the only one in my family who works weekends.", "My sister thinks weekends are for sleeping."],
   ["I have ten years of experience.", "I was at my last company for two years."],
   ["I've been coding for twelve years.", "Four of those were in banking."],
@@ -114,4 +135,10 @@ export const INTENTS: ReadonlyArray<readonly [string, string | null]> = [
   ["They'd say I'm stubborn.", null],
   ["I have ten years of experience.", null],
   ["Good morning, nice to meet you both.", null]
+];
+
+/** Honest callers, sentence after sentence. Nobody here should be accused. */
+export const HONEST_CALLS: ReadonlyArray<readonly string[]> = [
+  ["Hi, thanks for having me.", "I once lost a chess game to a pigeon.", "I have nine years of experience.", "Mostly in banks, a few years in games.", "I don't mind weekends now and then.", "But not every weekend, please.", "What happened to the last engineer?", "That sounds a bit strange.", "I'd like a hundred and sixty thousand.", "And I want my weekends free.", "I do have another offer, by the way.", "It's a good offer, but I like you better.", "Okay, I'll take it."],
+  ["Hello, nice to meet you both.", "I'm a bit nervous today.", "I've been a developer since twenty fifteen.", "I'm great with people, terrible with printers.", "I left my last job because the office flooded.", "No, I don't have other offers.", "I'm waiting for an answer from one company.", "I could start in about a month.", "Maybe three weeks if I hurry.", "I'd rather not move.", "Greg, you sound tired.", "Is the product real?", "I need to think about it.", "No thanks, I'll pass."]
 ];

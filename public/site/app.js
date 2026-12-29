@@ -285,7 +285,7 @@ function draw(v) {
     $("line").textContent = now.text;
   }
   notes($("secrets"), v.discovered.map((d) => [d.label, d.used ? "used" : ""]), "Nothing yet. Put them on hold.");
-  notes($("claims"), v.claims.map((c) => [`${TOPICS[c.topic]}: “${c.quote}”`, c.broken ? "broken" : ""]), "Nothing yet.");
+  notes($("claims"), v.claims.map((c) => [`${TOPICS[c.topic] ?? "Your story"}: “${c.quote}”`, c.broken ? "broken" : ""]), "Nothing yet.");
 }
 
 function finish() {

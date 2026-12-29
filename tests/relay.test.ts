@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { loadConfig } from "../src/config.js";
-import { parseActs, withoutFalseClashes, type Fact, type FactReader } from "../src/dialogue/reader.js";
+import { parseActs, readClosely, type Fact, type FactReader } from "../src/dialogue/reader.js";
 import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
 import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
 import { playedPart, type Timings } from "../src/session/call-session.js";
@@ -446,16 +446,33 @@ describe("second opinion before an accusation", () => {
     { topic: "weekends", value: false, quote: "Every weekend sounds exhausting.", conditional: false, revision: false },
     { topic: "relocation", value: true, quote: "I'd move.", conditional: false, revision: false }
   ];
-  const earlier = (f: Fact) => (f.topic === "weekends" ? "I can work weekends." : null);
-  const reader = (clash: FactReader["clash"]): FactReader => ({ read: async () => ({ facts: [], acts: [] }), clash });
-  const topics = async (r: FactReader) => (await withoutFalseClashes(r, facts, earlier, AbortSignal.timeout(1_000))).map((f) => f.topic);
+  async function hear(reader: Partial<FactReader>) {
+    const added: string[] = [];
+    await readClosely(
+      { read: async () => ({ facts: reader.spot ? [] : facts, acts: [] }), ...reader },
+      {
+        clashesWith: (f) => (f.topic === "weekends" ? "I can work weekends." : null),
+        addFacts: (kept) => (added.push(...kept.map((f) => f.topic)), false),
+        addClash: (before) => (added.push(before), true)
+      },
+      { text: "I had a steak.", question: null, earlier: ["I like tea.", "I'm a vegetarian."], turn: 1 },
+      AbortSignal.timeout(1_000)
+    );
+    return added;
+  }
 
   it("drops a clash that the second reading does not see, or cannot check", async () => {
-    expect(await topics(reader(async () => false))).toEqual(["relocation"]);
-    expect(await topics(reader(async () => Promise.reject(new Error("down"))))).toEqual(["relocation"]);
+    expect(await hear({ clash: async () => false })).toEqual(["relocation"]);
+    expect(await hear({ clash: async () => Promise.reject(new Error("down")) })).toEqual(["relocation"]);
   });
 
   it("keeps a clash that is confirmed", async () => {
-    expect(await topics(reader(async () => true))).toEqual(["weekends", "relocation"]);
+    expect(await hear({ clash: async () => true })).toEqual(["weekends", "relocation"]);
+  });
+
+  it("catches a lie on any subject, once confirmed", async () => {
+    const spot = async () => 1;
+    expect(await hear({ spot, clash: async () => true })).toEqual(["I'm a vegetarian."]);
+    expect(await hear({ spot, clash: async () => false })).toEqual([]);
   });
 });

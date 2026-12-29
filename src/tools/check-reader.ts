@@ -1,32 +1,33 @@
 /** Measures contradiction detection on written pairs with the real model. Costs well under a cent. */
 import { config as loadEnv } from "dotenv";
-import { AnthropicReader, withoutFalseClashes } from "../dialogue/reader.js";
+import { AnthropicReader, readClosely } from "../dialogue/reader.js";
 import { Game } from "../engine/game.js";
-import { CONSISTENT, CONTRADICTIONS, INTENTS } from "./contradiction-cases.js";
+import { CONSISTENT, CONTRADICTIONS, HONEST_CALLS, INTENTS } from "./contradiction-cases.js";
 
 loadEnv({ quiet: true });
 const reader = new AnthropicReader(process.env.LLM_MODEL || "claude-haiku-5-5", process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY);
 const times: number[] = [];
 let failures = 0;
 
-async function found(pair: readonly [string, string], withReader: boolean): Promise<boolean> {
+async function found(pair: readonly string[], withReader: boolean, show = false): Promise<boolean> {
   const game = new Game(1, 0);
   game.factsFromReader = withReader;
   for (const text of pair) {
+    const earlier = game.earlierClaims();
     game.onPlayer(text, 0);
     if (!withReader) continue;
     const t = Date.now();
     try {
-      const signal = AbortSignal.timeout(6_000);
-      const { facts } = await reader.read(text, null, signal);
-      game.addFacts(await withoutFalseClashes(reader, facts, (f) => game.clashesWith(f), signal), game.currentTurn(), 0);
+      await readClosely(reader, game, { text, question: null, earlier, turn: game.currentTurn() }, AbortSignal.timeout(6_000));
       times.push(Date.now() - t);
     } catch (error) {
       failures += 1;
       if (failures === 1) console.log("read failed:", String(error).slice(0, 300));
     }
   }
-  return game.ledger.allContradictions().some((c) => c.speaker === "player");
+  const caught = game.ledger.allContradictions().filter((c) => c.speaker === "player");
+  if (show) for (const c of caught) console.log(`   accused: ${c.earlier.quote} / ${c.later.quote}`);
+  return caught.length > 0;
 }
 
 async function run(pairs: ReadonlyArray<readonly [string, string]>, expected: boolean, withReader: boolean) {
@@ -52,6 +53,8 @@ for (const withReader of [false, true]) {
   await run(CONTRADICTIONS, true, withReader);
   await run(CONSISTENT, false, withReader);
 }
+const accused = await Promise.all([...HONEST_CALLS, ...HONEST_CALLS].map((c) => found(c, true, true)));
+console.log(`honest calls accused: ${accused.filter(Boolean).length}/${accused.length}`);
 const missed: string[] = [];
 let right = 0;
 let nextIntent = 0;

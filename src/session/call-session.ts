@@ -1,5 +1,5 @@
 import { guardedSentences, withoutDelivery } from "../dialogue/guard.js";
-import { withoutFalseClashes, type FactReader } from "../dialogue/reader.js";
+import { readClosely, type FactReader } from "../dialogue/reader.js";
 import { buildRequest, type LineWriter } from "../dialogue/writer.js";
 import { Game, HARD_STOP_MS, SMALL_TALK, type Beat, type HeardLine } from "../engine/game.js";
 import type { PlayerAct, VoiceId } from "../engine/types.js";
@@ -287,13 +287,14 @@ export class CallSession {
     this.promptAt = Date.now();
     this.keyAt = null; // The reply answers the caller, not the key.
     const question = this.reader ? (this.game.isAwaitingConfirmation() ? null : this.game.lastPublicLine()) : undefined;
+    const earlier = this.game.earlierClaims();
     const beats = this.game.onPlayer(text);
     // A pause can split one sentence in two. Recognition then starts the second half in lower case.
     // "Sorry." and "I misspoke." belong to whatever comes next.
     const goesOn = this.lastPrompt !== "" && (/^[a-z]/.test(text) || CORRECTING.test(this.lastPrompt));
     const whole = goesOn ? `${this.lastPrompt.replace(/[.,!?]+$/, "")} ${text}` : text;
     this.lastPrompt = whole;
-    const reading = question === undefined ? null : this.readCloser(whole, question, beats);
+    const reading = question === undefined ? null : this.readCloser(whole, question, earlier, beats);
     // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
     this.gate = reading && isSmallTalk(beats) ? this.waitFor(reading) : null;
     void this.run((gen) => this.speakBeats(beats, gen));
@@ -306,20 +307,16 @@ export class CallSession {
    * If small talk turns out to mean something, a better reply replaces it before
    * anything is heard. A contradiction found too late is raised on the next turn.
    */
-  private async readCloser(text: string, question: string | null, beats: Beat[]): Promise<void> {
+  private async readCloser(text: string, question: string | null, earlier: string[], beats: Beat[]): Promise<void> {
     const turn = this.game.currentTurn();
     const gen = this.generation;
     const startedAt = Date.now();
     let acts: PlayerAct[];
     try {
       const signal = AbortSignal.timeout(4_000);
-      const reading = await this.reader!.read(text, question, signal);
-      this.checkingClash = reading.facts.some((f) => this.game.clashesWith(f) !== null);
-      const facts = await withoutFalseClashes(this.reader!, reading.facts, (f) => this.game.clashesWith(f), signal);
-      acts = reading.acts;
+      acts = await readClosely(this.reader!, this.game, { text, question, earlier, turn }, signal, () => (this.checkingClash = true));
       this.telemetry.time("factReadMs", Date.now() - startedAt);
       if (this.closed) return;
-      this.game.addFacts(facts, turn);
     } catch {
       this.telemetry.count("factReadFailures");
       return;

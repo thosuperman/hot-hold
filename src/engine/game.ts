@@ -154,6 +154,7 @@ export class Game {
 
   /** True only once the exact terms have been heard. A yes before that never closes a deal. */
   private pendingAccept = false;
+  private lastPublicKind: Beat["kind"] | null = null;
   private askedToConfirm = false;
   private leaveThreats = 0;
   private finalRound = false;
@@ -227,7 +228,7 @@ export class Game {
       /** What the player has claimed, which the characters remember too. */
       claims: this.ledger
         .all()
-        .filter((s) => s.speaker === "player" && COMPARABLE.has(s.topic) && s.value !== null && s.kind !== "question")
+        .filter((s) => s.speaker === "player" && ((COMPARABLE.has(s.topic) && s.value !== null && s.kind !== "question") || broken.has(s.id)))
         .map((s) => ({ topic: s.topic, quote: clip(s.quote), broken: broken.has(s.id) })),
       lines: this.transcript.map((l) => ({ speaker: l.speaker, text: l.text, private: l.visibility === "private", cut: l.cut })),
       ending: this.ending,
@@ -430,6 +431,7 @@ export class Game {
     this.record(beat.speaker, text, beat.visibility, beat.heardBy, !complete);
 
     const conveyed = beat.mustConvey ? beat.mustConvey.test(text) : complete;
+    if (beat.visibility === "public") this.lastPublicKind = beat.kind;
     if (beat.ending && !this.ending) this.finish(beat.ending);
     if (!conveyed) return;
 
@@ -1071,6 +1073,33 @@ export class Game {
       );
       if (contradiction) this.late.push(contradiction);
     }
+    return this.lateContradiction() !== undefined;
+  }
+
+  /**
+   * What the player has said so far that they can still be held to.
+   * Empty right after an accusation, because their next sentence settles it.
+   */
+  earlierClaims(): string[] {
+    if (this.justCalledOut()) return [];
+    const settled = this.ledger.allContradictions().map((c) => c.earlier.quote);
+    return this.transcript
+      .filter((l) => l.speaker === "player" && l.text.split(/\s+/).length >= 3 && !l.text.trim().endsWith("?"))
+      .map((l) => l.text)
+      .filter((text) => !settled.some((q) => text.includes(q) || q.includes(text)))
+      .slice(-12);
+  }
+
+  private justCalledOut(): boolean {
+    return this.lastPublicKind === "call_out";
+  }
+
+  /** Records a contradiction on any subject. Returns true if it can be raised now. */
+  addClash(earlier: string, later: string, turn: number, nowMs = Date.now()): boolean {
+    if (turn !== this.turn || this.phase === "ended") return false;
+    const said = { speaker: "player" as const, recipients: ["victoria" as const, "greg" as const], heardBy: EVERYONE, kind: "claim" as const, topic: "general" as const, value: null, condition: null, status: "stated" as const, source: "speech" as const, visibility: "public" as const, turn, atMs: nowMs };
+    const before = this.ledger.add({ ...said, quote: earlier }).statement;
+    this.late.push(this.ledger.addClash(before, { ...said, quote: later }));
     return this.lateContradiction() !== undefined;
   }
 

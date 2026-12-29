@@ -25,6 +25,8 @@ export interface Reading {
  */
 export interface FactReader {
   read(text: string, question: string | null, signal: AbortSignal): Promise<Reading>;
+  /** Finds which earlier sentence, on any subject, the new one contradicts. Returns its place in the list, or null. */
+  spot?(earlier: readonly string[], later: string, signal: AbortSignal): Promise<number | null>;
   /** A second opinion before anyone is accused: do these two sentences really clash? */
   clash?(topic: Topic, earlier: string, later: string, signal: AbortSignal): Promise<boolean>;
 }
@@ -37,10 +39,19 @@ const ABOUT: Partial<Record<Topic, string>> = {
   relocation: "whether they will move home for the job"
 };
 
+const SPOT = `You listen to a job candidate on a phone interview for lies. You get numbered sentences the candidate said earlier, in order, and one NEW sentence. Does NEW say the opposite of one of them about the candidate?
+
+- Only a real contradiction counts: both sentences are claims about the candidate and cannot both be true.
+- A detail, a change of subject, a question, a complaint, an opinion or a claim about someone else is no contradiction.
+- If NEW openly corrects itself ("actually", "sorry", "I misspoke"), it is no contradiction.
+- If an earlier sentence was already corrected by a later one, ignore the old one.
+
+Write only the number of the sentence it contradicts, or: fine`;
+
 const CLASH = `A job candidate said two things in one phone interview, EARLIER and then LATER. Decide whether an interviewer could fairly say "you just told me the opposite".
 
 Answer clash when both are claims about the candidate and both cannot be true.
-Answer fine when both can be true, when LATER is about someone else, is a question, a complaint, a joke or a detail, or when LATER openly corrects EARLIER ("actually", "sorry", "I misspoke").
+Answer fine when both can be true, when LATER is about someone else, is a question, a complaint, a joke or a detail, when LATER is a small exception ("only in an emergency"), when one of them is about the past and has ended, when hoping or waiting for something is all it says, or when LATER openly corrects EARLIER ("actually", "sorry", "I misspoke").
 
 Write one word: clash or fine.`;
 
@@ -178,8 +189,15 @@ export class AnthropicReader implements FactReader {
     return { facts: parseFacts((await Promise.all(topics)).join("\n"), text), acts: parseActs(await wishes, text) };
   }
 
+  async spot(earlier: readonly string[], later: string, signal: AbortSignal): Promise<number | null> {
+    const list = earlier.map((q, i) => `${i + 1}. ${q}`).join("\n");
+    const found = /^\W*(\d+)/.exec(await this.send(SPOT, `${list}\nNEW: ${later}`, signal));
+    const at = found ? Number(found[1]) - 1 : -1;
+    return at >= 0 && at < earlier.length ? at : null;
+  }
+
   async clash(topic: Topic, earlier: string, later: string, signal: AbortSignal): Promise<boolean> {
-    const answer = await this.send(CLASH, `ABOUT: ${ABOUT[topic] ?? topic}\nEARLIER: ${earlier}\nLATER: ${later}`, signal);
+    const answer = await this.send(CLASH, `ABOUT: ${ABOUT[topic] ?? "anything the candidate claimed about themselves"}\nEARLIER: ${earlier}\nLATER: ${later}`, signal);
     return /^\W*clash/i.test(answer);
   }
 
@@ -205,21 +223,41 @@ export class AnthropicReader implements FactReader {
   }
 }
 
+/** What close reading needs from the game. */
+export interface Listener {
+  clashesWith(fact: Fact): string | null;
+  addFacts(facts: readonly Fact[], turn: number): boolean;
+  addClash(earlier: string, later: string, turn: number): boolean;
+}
+
 /**
- * Drops facts that would accuse the player of a contradiction that a second reading does not see.
- * If the second reading fails, nobody is accused.
+ * Reads one sentence closely and tells the game what it found.
+ * A contradiction counts only if a second reading of the two sentences agrees.
+ * If that reading fails, nobody is accused.
  */
-export async function withoutFalseClashes(
+export async function readClosely(
   reader: FactReader,
-  facts: Fact[],
-  earlier: (fact: Fact) => string | null,
-  signal: AbortSignal
-): Promise<Fact[]> {
+  game: Listener,
+  said: { text: string; question: string | null; earlier: readonly string[]; turn: number },
+  signal: AbortSignal,
+  onClash: () => void = () => {}
+): Promise<PlayerAct[]> {
+  const confirmed = (topic: Topic, before: string, now: string) => {
+    onClash();
+    return reader.clash ? reader.clash(topic, before, now, signal).catch(() => false) : Promise.resolve(true);
+  };
+  const spotting = said.earlier.length && reader.spot ? reader.spot(said.earlier, said.text, signal).catch(() => null) : null;
+  const { facts, acts } = await reader.read(said.text, said.question, signal);
   const keep = await Promise.all(
-    facts.map(async (f) => {
-      const quote = earlier(f);
-      return quote === null || !reader.clash || reader.clash(f.topic, quote, f.quote, signal).catch(() => false);
+    facts.map((f) => {
+      const before = game.clashesWith(f);
+      return before === null || confirmed(f.topic, before, f.quote);
     })
   );
-  return facts.filter((_, i) => keep[i]);
+  if (game.addFacts(facts.filter((_, i) => keep[i]), said.turn)) return acts;
+
+  const at = await spotting;
+  const before = at === null ? null : said.earlier[at]!;
+  if (before !== null && (await confirmed("general", before, said.text))) game.addClash(before, said.text, said.turn);
+  return acts;
 }
