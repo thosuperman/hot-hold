@@ -33,9 +33,9 @@ const QUESTIONS: Record<string, string> = {
 Saturdays, Sundays and weekend shifts all count. Protecting or keeping their weekends means no. Not wanting to means no.
 Asking about weekends, what others do, and calling it hard or tiring are all: none.`,
   experience: `How many years of work experience does the candidate have in total? A whole number.
-Only a total counts. Time with one tool, in one job, at one employer or in one field is not the total, so "I did sales for six years" is: none. Someone else's years: none. No number: none.`,
+Years "in the business", "in this industry", "in the trade", "doing this" or "working" are the total. Time with one tool, in one job or at one employer is not, so "I did sales for six years" is: none. Years spent on a hobby, a sport or an instrument: none. Someone else's years: none. No number: none.`,
   other_offers: `Does the candidate have a job offer from another company? yes or no.
-yes: another company has offered them a job, or they must answer such an offer. no: they have no other offers, nobody has offered, or no other company is involved.
+yes: another company has offered them a job, or they must answer such an offer. no: they have no other offers, nobody has offered, no other company is involved, or this company is the only one that has offered.
 Applying, interviewing or waiting to hear back is not an offer: none. Someone else's offer: none.`,
   start_date: `When can the candidate start this job? now or later.
 now: today, any weekday, this week, next week, or within two weeks. later: a month or more away, or tied to a contract or notice period of a month or more.

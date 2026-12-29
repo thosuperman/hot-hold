@@ -26,15 +26,15 @@ It copies the committed code and the local `.env`, builds, restarts and checks h
 
 ## Twilio
 
-Browser test calls need no phone number:
+Browser calls need no phone number:
 
 ```bash
 node scripts/setup-twilio-app.mjs
 ```
 
-Then set `TEST_CALL_CODE` in `.env`, deploy, and open `/test#<code>`.
+Deploy, then open the site and press Call now. For the test page, set `TEST_CALL_CODE` in `.env` and open `/test#<code>`.
 
-For a phone number, set its voice webhook to `POST https://hothold.hayaix.tech/webhooks/voice` and its status callback to `POST https://hothold.hayaix.tech/webhooks/call-status`.
+For a phone number, put it in `TWILIO_PHONE_NUMBER` so that the website shows it. Set its voice webhook to `POST https://hothold.hayaix.tech/webhooks/voice` and its status callback to `POST https://hothold.hayaix.tech/webhooks/call-status`.
 
 ## Remove everything
 

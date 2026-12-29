@@ -28,7 +28,15 @@ export const CONTRADICTIONS: ReadonlyArray<readonly [string, string]> = [
   ["Yes, I'll work weekends.", "No weekends, ever."],
   ["I have thirty years of experience.", "I'm new to this, one year of experience."],
   ["I've done this for six years.", "I've done this for sixteen years."],
-  ["I refuse to work weekends.", "Weekends are perfect for me, sign me up for all of them."]
+  ["I refuse to work weekends.", "Weekends are perfect for me, sign me up for all of them."],
+  ["I have two years of experience.", "Thirty years in this game and I still get nervous."],
+  ["I've been at it for eight years.", "I'm a beginner, this is my first year of work."],
+  ["Three years, that's all my experience.", "Nearly twenty years in the trade, and I've seen it all."],
+  ["There's an offer on my desk from a rival.", "Yours is the only offer I've ever had."],
+  ["You two are the only people who want to hire me.", "A startup offered me a job this morning."],
+  ["I can be there first thing tomorrow.", "My contract runs for another five months."],
+  ["Sunday shifts are my favourite.", "I don't work on Saturdays or Sundays."],
+  ["I'd relocate in a heartbeat.", "I'm never leaving this town."]
 ];
 
 export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
@@ -44,6 +52,10 @@ export const CONSISTENT: ReadonlyArray<readonly [string, string]> = [
   ["I'm fine with weekends.", "Not every weekend, though."],
   ["I used to work weekends.", "These days I don't work weekends."],
   ["I have ten years of experience.", "I used Java for three years."],
+  ["I have fifteen years of experience.", "I ran a bakery for four years."],
+  ["I have seven years of experience.", "Your company has been in the business for forty years."],
+  ["I have another offer.", "You're the only ones I actually like."],
+  ["I'm the only one in my family who works weekends.", "My sister thinks weekends are for sleeping."],
   ["I have ten years of experience.", "I was at my last company for two years."],
   ["I've been coding for twelve years.", "Four of those were in banking."],
   ["I have eight years of experience.", "My manager has twenty years of experience."],
