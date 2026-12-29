@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { loadConfig } from "../src/config.js";
-import { parseActs, type FactReader } from "../src/dialogue/reader.js";
+import { parseActs, withoutFalseClashes, type Fact, type FactReader } from "../src/dialogue/reader.js";
 import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
 import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
 import { playedPart, type Timings } from "../src/session/call-session.js";
@@ -438,5 +438,24 @@ describe("facts read while the reply is written", () => {
     const { kinds, counters } = await talk(5, 0, ["This is broken.", "I like soup."]);
     expect(kinds).toEqual(["interview", "interview"]);
     expect(counters.factReadFailures).toBe(1);
+  });
+});
+
+describe("second opinion before an accusation", () => {
+  const facts: Fact[] = [
+    { topic: "weekends", value: false, quote: "Every weekend sounds exhausting.", conditional: false, revision: false },
+    { topic: "relocation", value: true, quote: "I'd move.", conditional: false, revision: false }
+  ];
+  const earlier = (f: Fact) => (f.topic === "weekends" ? "I can work weekends." : null);
+  const reader = (clash: FactReader["clash"]): FactReader => ({ read: async () => ({ facts: [], acts: [] }), clash });
+  const topics = async (r: FactReader) => (await withoutFalseClashes(r, facts, earlier, AbortSignal.timeout(1_000))).map((f) => f.topic);
+
+  it("drops a clash that the second reading does not see, or cannot check", async () => {
+    expect(await topics(reader(async () => false))).toEqual(["relocation"]);
+    expect(await topics(reader(async () => Promise.reject(new Error("down"))))).toEqual(["relocation"]);
+  });
+
+  it("keeps a clash that is confirmed", async () => {
+    expect(await topics(reader(async () => true))).toEqual(["weekends", "relocation"]);
   });
 });

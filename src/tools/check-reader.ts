@@ -1,6 +1,6 @@
 /** Measures contradiction detection on written pairs with the real model. Costs well under a cent. */
 import { config as loadEnv } from "dotenv";
-import { AnthropicReader } from "../dialogue/reader.js";
+import { AnthropicReader, withoutFalseClashes } from "../dialogue/reader.js";
 import { Game } from "../engine/game.js";
 import { CONSISTENT, CONTRADICTIONS, INTENTS } from "./contradiction-cases.js";
 
@@ -17,8 +17,9 @@ async function found(pair: readonly [string, string], withReader: boolean): Prom
     if (!withReader) continue;
     const t = Date.now();
     try {
-      const { facts } = await reader.read(text, null, AbortSignal.timeout(6_000));
-      game.addFacts(facts, game.currentTurn(), 0);
+      const signal = AbortSignal.timeout(6_000);
+      const { facts } = await reader.read(text, null, signal);
+      game.addFacts(await withoutFalseClashes(reader, facts, (f) => game.clashesWith(f), signal), game.currentTurn(), 0);
       times.push(Date.now() - t);
     } catch (error) {
       failures += 1;

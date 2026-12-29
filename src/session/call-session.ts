@@ -1,5 +1,5 @@
 import { guardedSentences, withoutDelivery } from "../dialogue/guard.js";
-import type { FactReader } from "../dialogue/reader.js";
+import { withoutFalseClashes, type FactReader } from "../dialogue/reader.js";
 import { buildRequest, type LineWriter } from "../dialogue/writer.js";
 import { Game, HARD_STOP_MS, SMALL_TALK, type Beat, type HeardLine } from "../engine/game.js";
 import type { PlayerAct, VoiceId } from "../engine/types.js";
@@ -120,6 +120,7 @@ export class CallSession {
   readonly game: Game;
   private readonly writer: LineWriter;
   private readonly reader: FactReader | undefined;
+  private checkingClash = false;
   private readonly voices: VoiceSettings;
   private readonly telemetry: RunTelemetry;
   private readonly send: (message: Outbound) => void;
@@ -294,7 +295,7 @@ export class CallSession {
     this.lastPrompt = whole;
     const reading = question === undefined ? null : this.readCloser(whole, question, beats);
     // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
-    this.gate = reading && isSmallTalk(beats) ? Promise.race([reading, pause(this.t.readerWaitMs)]) : null;
+    this.gate = reading && isSmallTalk(beats) ? this.waitFor(reading) : null;
     void this.run((gen) => this.speakBeats(beats, gen));
     const opener = this.game.previewHoldOpener();
     if (opener) this.prepare(opener);
@@ -311,11 +312,14 @@ export class CallSession {
     const startedAt = Date.now();
     let acts: PlayerAct[];
     try {
-      const reading = await this.reader!.read(text, question, AbortSignal.timeout(4_000));
+      const signal = AbortSignal.timeout(4_000);
+      const reading = await this.reader!.read(text, question, signal);
+      this.checkingClash = reading.facts.some((f) => this.game.clashesWith(f) !== null);
+      const facts = await withoutFalseClashes(this.reader!, reading.facts, (f) => this.game.clashesWith(f), signal);
       acts = reading.acts;
       this.telemetry.time("factReadMs", Date.now() - startedAt);
       if (this.closed) return;
-      this.game.addFacts(reading.facts, turn);
+      this.game.addFacts(facts, turn);
     } catch {
       this.telemetry.count("factReadFailures");
       return;
@@ -329,6 +333,13 @@ export class CallSession {
     this.takeFloor();
     this.promptAt = promptAt;
     void this.run((g) => this.speakBeats(better, g));
+  }
+
+  /** Waits for the reader, and a little longer if it may have caught a lie. */
+  private async waitFor(reading: Promise<void>): Promise<void> {
+    this.checkingClash = false;
+    await Promise.race([reading, pause(this.t.readerWaitMs)]);
+    if (this.checkingClash) await Promise.race([reading, pause(this.t.readerWaitMs * 0.7)]);
   }
 
   private onKey(digit: string): void {

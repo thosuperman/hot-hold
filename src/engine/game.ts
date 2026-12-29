@@ -1040,6 +1040,11 @@ export class Game {
     return heard[heard.length - 1]?.text ?? null;
   }
 
+  /** What the caller said before that this fact would contradict. */
+  clashesWith(fact: Fact): string | null {
+    return fact.conditional || fact.revision ? null : this.ledger.wouldContradict("player", fact.topic, fact.value);
+  }
+
   /**
    * Adds facts found by the reader. Returns true if the caller has now contradicted themselves.
    */

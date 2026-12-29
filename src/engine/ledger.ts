@@ -109,6 +109,13 @@ export class Ledger {
     return null;
   }
 
+  /** The earlier quote that this value would contradict, if any. */
+  wouldContradict(speaker: Speaker, topic: Topic, value: Statement["value"]): string | null {
+    const previous = this.latestComparable(speaker, topic, "public");
+    const clash = previous && previous.condition === null && COMPARABLE.has(topic) && !sameValue(topic, previous.value, value);
+    return clash ? previous.quote : null;
+  }
+
   private latestComparable(
     speaker: Speaker,
     topic: Topic,

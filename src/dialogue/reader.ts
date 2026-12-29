@@ -25,7 +25,24 @@ export interface Reading {
  */
 export interface FactReader {
   read(text: string, question: string | null, signal: AbortSignal): Promise<Reading>;
+  /** A second opinion before anyone is accused: do these two sentences really clash? */
+  clash?(topic: Topic, earlier: string, later: string, signal: AbortSignal): Promise<boolean>;
 }
+
+const ABOUT: Partial<Record<Topic, string>> = {
+  weekends: "whether they will work weekends",
+  experience: "how many years they have worked in total",
+  other_offers: "whether they have a job offer from another company",
+  start_date: "when they can start",
+  relocation: "whether they will move home for the job"
+};
+
+const CLASH = `A job candidate said two things in one phone interview, EARLIER and then LATER. Decide whether an interviewer could fairly say "you just told me the opposite".
+
+Answer clash when both are claims about the candidate and both cannot be true.
+Answer fine when both can be true, when LATER is about someone else, is a question, a complaint, a joke or a detail, or when LATER openly corrects EARLIER ("actually", "sorry", "I misspoke").
+
+Write one word: clash or fine.`;
 
 /** One small question per topic. Asked all at once, they miss less than one long list. */
 const QUESTIONS: Record<string, string> = {
@@ -161,14 +178,23 @@ export class AnthropicReader implements FactReader {
     return { facts: parseFacts((await Promise.all(topics)).join("\n"), text), acts: parseActs(await wishes, text) };
   }
 
-  private async ask(system: string, text: string, question: string | null, signal: AbortSignal): Promise<string> {
+  async clash(topic: Topic, earlier: string, later: string, signal: AbortSignal): Promise<boolean> {
+    const answer = await this.send(CLASH, `ABOUT: ${ABOUT[topic] ?? topic}\nEARLIER: ${earlier}\nLATER: ${later}`, signal);
+    return /^\W*clash/i.test(answer);
+  }
+
+  private ask(system: string, text: string, question: string | null, signal: AbortSignal): Promise<string> {
+    return this.send(system, `<interviewer>${question ?? ""}</interviewer>\n<reply>${text}</reply>`, signal);
+  }
+
+  private async send(system: string, content: string, signal: AbortSignal): Promise<string> {
     const fast = this.model.startsWith("claude-haiku");
     const message = await this.client.messages.create(
       {
         model: this.model,
         max_tokens: fast ? 60 : 2000,
         system,
-        messages: [{ role: "user", content: `<interviewer>${question ?? ""}</interviewer>\n<reply>${text}</reply>` }],
+        messages: [{ role: "user", content }],
         ...(fast ? { thinking: { type: "disabled" as const } } : {}),
         output_config: { effort: "low" }
       },
@@ -177,4 +203,23 @@ export class AnthropicReader implements FactReader {
     const block = message.stop_reason === "end_turn" ? message.content.find((b) => b.type === "text") : undefined;
     return block?.type === "text" ? block.text : "";
   }
+}
+
+/**
+ * Drops facts that would accuse the player of a contradiction that a second reading does not see.
+ * If the second reading fails, nobody is accused.
+ */
+export async function withoutFalseClashes(
+  reader: FactReader,
+  facts: Fact[],
+  earlier: (fact: Fact) => string | null,
+  signal: AbortSignal
+): Promise<Fact[]> {
+  const keep = await Promise.all(
+    facts.map(async (f) => {
+      const quote = earlier(f);
+      return quote === null || !reader.clash || reader.clash(f.topic, quote, f.quote, signal).catch(() => false);
+    })
+  );
+  return facts.filter((_, i) => keep[i]);
 }
