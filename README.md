@@ -8,6 +8,8 @@ A comedy game you play by phone. You are in a final job interview with two AI ch
 
 **Play it:** [hothold.hayaix.tech](https://hothold.hayaix.tech). No account needed. Use headphones.
 
+**Watch it:** [the three-minute demo](https://youtu.be/lnVV-RIQmnE). It is one live call, cut for time. The caller is a computer voice.
+
 Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 
 ## For judges: a three-minute tour
