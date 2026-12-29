@@ -147,7 +147,7 @@ fetch("/api/status")
 
 // ------------------------------------------------------------------------ call
 
-let device, call, stream, view, finished;
+let device, call, stream, view, finished, stopRecording;
 
 function show(id) {
   for (const s of ["home", "game", "after"]) $(s).hidden = s !== id;
@@ -162,6 +162,7 @@ async function start() {
   $("call").disabled = $("again").disabled = true;
   try {
     if (!window.Twilio) throw new Error("The phone could not load. Check your connection and reload the page.");
+    if (location.hash === "#record") stopRecording = await (await import("/record.js")).recordCall();
     // Ask first, so that a refusal does not use up a call.
     const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const t of mic.getTracks()) t.stop();
@@ -205,6 +206,9 @@ function hangUp() {
   stream?.close();
   call?.disconnect();
   delete body.dataset.speaking;
+  // A few seconds more, so that the ending is in the picture.
+  if (stopRecording) setTimeout(stopRecording, 6_000);
+  stopRecording = null;
 }
 
 function blank() {

@@ -285,7 +285,7 @@ export class CallSession {
     this.silences = 0;
     this.promptAt = Date.now();
     this.keyAt = null; // The reply answers the caller, not the key.
-    const question = this.reader ? this.game.lastPublicLine() : undefined;
+    const question = this.reader ? (this.game.isAwaitingConfirmation() ? null : this.game.lastPublicLine()) : undefined;
     const beats = this.game.onPlayer(text);
     // A pause can split one sentence in two. Recognition then starts the second half in lower case.
     // "Sorry." and "I misspoke." belong to whatever comes next.

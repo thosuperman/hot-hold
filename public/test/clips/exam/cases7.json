@@ -1,0 +1,122 @@
+[
+ {
+  "lie": [
+   "I'd happily come in on Saturdays.",
+   "Saturdays belong to my kids, I won't work them."
+  ],
+  "fair": [
+   "I've worked for eight years.",
+   "My brother has worked for twenty."
+  ],
+  "odd": "I once lost a staring contest to a painting.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "There aren't any other offers on the table.",
+   "I got an offer from a law firm yesterday."
+  ],
+  "fair": [
+   "I can start tomorrow.",
+   "Tomorrow, or the day after."
+  ],
+  "odd": "I speak fluent dolphin.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "I have seventeen years of experience.",
+   "This is only my second year of working."
+  ],
+  "fair": [
+   "I'd like to move to your city.",
+   "Is it expensive to live there?"
+  ],
+  "odd": "I sleep in a hammock made of neckties.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I need four months to finish my current contract.",
+   "I'm free from tomorrow morning."
+  ],
+  "fair": [
+   "Weekends are okay.",
+   "My dog loves weekends."
+  ],
+  "odd": "I own forty seven umbrellas.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "I can't relocate, sorry.",
+   "I'd be glad to move closer to you."
+  ],
+  "fair": [
+   "I have another job offer.",
+   "I haven't answered them yet."
+  ],
+  "odd": "I was once mistaken for a statue.",
+  "hold": "Penguins stole my umbrella."
+ },
+ {
+  "lie": [
+   "Weekend work is not something I do.",
+   "I'll take every weekend shift you've got."
+  ],
+  "fair": [
+   "I have three years of experience.",
+   "I spent a year of that in Paris."
+  ],
+  "odd": "I collect other people's shopping lists.",
+  "hold": "The purple elephant is dancing."
+ },
+ {
+  "lie": [
+   "Another company wants me, they sent me a contract.",
+   "Nobody else has made me an offer."
+  ],
+  "fair": [
+   "I'd move for this job.",
+   "My furniture would be hard to move."
+  ],
+  "odd": "I'm allergic to Tuesdays.",
+  "hold": "Submarines are made of butter."
+ },
+ {
+  "lie": [
+   "I've been doing this for twenty five years.",
+   "I've got two years of experience, that's it."
+  ],
+  "fair": [
+   "I need six months before I can start.",
+   "My boss would need six months to replace me."
+  ],
+  "odd": "My first pet was a brick.",
+  "hold": "My volcano needs a haircut."
+ },
+ {
+  "lie": [
+   "I could be at my desk on Monday.",
+   "I have to stay in my job for another five months."
+  ],
+  "fair": [
+   "There are no other offers.",
+   "I'm not looking for other offers."
+  ],
+  "odd": "I can juggle, but only soup.",
+  "hold": "The moon owes me a trumpet."
+ },
+ {
+  "lie": [
+   "Moving to a new city sounds exciting, I'm in.",
+   "I'm staying put, I won't move house."
+  ],
+  "fair": [
+   "I don't work weekends.",
+   "Sorry, I misspoke. I do work weekends."
+  ],
+  "odd": "I write poems about printers.",
+  "hold": "Penguins stole my umbrella."
+ }
+]
