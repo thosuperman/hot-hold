@@ -743,7 +743,7 @@ export class CallSession {
   }
 }
 
-const CORRECTING = /(^|[,.] )(sorry|wait|no wait|actually|i misspoke|scratch that|correction|i mean|let me rephrase( that)?)[.,!]*$/i;
+const CORRECTING = /\b(sorry|wait|no wait|actually|i misspoke|scratch that|correction|i mean|let me rephrase( that)?)[.,!]*$/i;
 
 function isSmallTalk(beats: Beat[]): boolean {
   return beats.length === 1 && SMALL_TALK.has(beats[0]!.kind);

@@ -115,10 +115,12 @@ export function parseActs(output: string, said: string): PlayerAct[] {
 /** Keeps only well-formed facts. Anything else the model writes is ignored. */
 export function parseFacts(output: string, said: string): Fact[] {
   const facts: Fact[] = [];
+  // "At my last company for two years" is a number of years, but not the total.
+  const partOnly = /\b(at|with|in|for) (my|the|a|an|one) (last|previous|first|current|old|former|same)\b/i.test(said);
   for (const line of output.toLowerCase().split("\n")) {
     const [, topic, raw, mark] = LINE.exec(line.trim().replace(/[,:\s]+/g, " ")) ?? [];
     const value = valueOf(topic, raw ?? "");
-    if (value === null) continue;
+    if (value === null || (topic === "experience" && partOnly)) continue;
     facts.push({ topic: topic as Topic, value, quote: said.trim(), conditional: mark === "if", revision: mark === "changed" });
   }
   return facts;

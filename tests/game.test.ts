@@ -176,7 +176,7 @@ describe("Greg's way out", () => {
       const g = new Game(seed, 0);
       hold(g);
       hold(g);
-      confront(g, g.caseFile.secrets[0]!);
+      confront(g, g.caseFile.secrets.find((s) => s.id === "weekends")!);
       confront(g, g.caseFile.secrets.find((s) => s.id === "greg_leaving")!);
       expect(g.getEnding()).toBeNull();
       say(g, "I accept.");
@@ -246,7 +246,7 @@ describe("fairness and consequences", () => {
   it("answers the salary, not the weekends, once weekends are free", () => {
     const g = new Game(1, 0);
     hold(g);
-    confront(g, g.caseFile.secrets[0]!);
+    confront(g, g.caseFile.secrets.find((s) => s.id === "weekends")!);
     expect(g.getOffer().weekendsFree).toBe(true);
     say(g, "I want 300 thousand and no weekends.");
     expect(say(g, "I want 300 thousand and no weekends.")[0]!.kind).toBe("refuse");

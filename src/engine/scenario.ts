@@ -279,9 +279,12 @@ export function createCase(seed: number): CaseFile {
     }
   ];
 
+  // The weekends always come out in the first hold, but not always first.
+  const others = shuffled(rng, pool).slice(0, 3);
+  const opener = rng() < 0.6 ? others.find((s) => !s.solo) : undefined;
   return {
     seed,
-    secrets: [weekends, ...shuffled(rng, pool).slice(0, 3)],
+    secrets: [...(opener ? [opener] : []), weekends, ...others.filter((s) => s !== opener)],
     salaryOpening,
     salaryCeiling,
     weekendsTrap,
