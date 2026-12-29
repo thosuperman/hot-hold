@@ -100,7 +100,7 @@ A call lasts three to five minutes. If the line is busy, try again in a minute: 
 
 - Play: https://hothold.hayaix.tech
 - Code: https://github.com/thosuperman/hot-hold
-- Video: `<YOUTUBE LINK>`
+- Video: https://youtu.be/lnVV-RIQmnE
 
 ## Images
 
