@@ -263,7 +263,8 @@ function draw(v) {
           : "Press star to skip the introduction.";
 
   const last = v.lines.at(-1);
-  const now = v.now?.text ? v.now : last && { speaker: last.speaker, text: last.text, private: last.private };
+  // What was said in private leaves the screen when they come back.
+  const now = v.now?.text ? v.now : last && last.private === hold ? last : null;
   if (v.now && v.now.speaker !== "narrator") body.dataset.speaking = v.now.speaker;
   else delete body.dataset.speaking;
   $("caption").classList.toggle("on", Boolean(now));

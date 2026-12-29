@@ -200,7 +200,7 @@ export class CallSession {
 
   view(): LiveView {
     const s = this.speech;
-    const heard = s && s.audioStartedAt !== null ? withoutDelivery(s.played).trim() : "";
+    const heard = s && s.audioStartedAt !== null ? playedPart(withoutDelivery(s.raw), withoutDelivery(s.played)) : "";
     return {
       ...this.game.snapshot(),
       now: s && s.audioStartedAt !== null ? { speaker: s.voice, text: heard, private: s.beat?.visibility === "private" } : null,
@@ -288,7 +288,9 @@ export class CallSession {
     const question = this.reader ? this.game.lastPublicLine() : undefined;
     const beats = this.game.onPlayer(text);
     // A pause can split one sentence in two. Recognition then starts the second half in lower case.
-    const whole = /^[a-z]/.test(text) && this.lastPrompt ? `${this.lastPrompt.replace(/[.,!?]+$/, "")} ${text}` : text;
+    // "Sorry." and "I misspoke." belong to whatever comes next.
+    const goesOn = this.lastPrompt !== "" && (/^[a-z]/.test(text) || CORRECTING.test(this.lastPrompt));
+    const whole = goesOn ? `${this.lastPrompt.replace(/[.,!?]+$/, "")} ${text}` : text;
     this.lastPrompt = whole;
     const reading = question === undefined ? null : this.readCloser(whole, question, beats);
     // Small talk waits briefly for the reader, so a missed meaning can still change the reply.
@@ -668,7 +670,8 @@ export class CallSession {
   /** What the caller can have heard of a line that was cut. Prefers what Twilio reports. */
   private heardPart(s: Speech, reported?: string): string {
     if (reported !== undefined && reported.trim().length > 0) return withoutDelivery(reported);
-    if (s.played.length > 0) return withoutDelivery(s.played);
+    const played = playedPart(withoutDelivery(s.raw), withoutDelivery(s.played));
+    if (played) return played;
     if (s.audioStartedAt === null) return "";
     const chars = Math.floor((Date.now() - s.audioStartedAt) / this.t.msPerChar);
     if (chars >= s.sent.length) return s.sent;
@@ -740,6 +743,8 @@ export class CallSession {
   }
 }
 
+const CORRECTING = /(^|[,.] )(sorry|wait|no wait|actually|i misspoke|scratch that|correction|i mean|let me rephrase( that)?)[.,!]*$/i;
+
 function isSmallTalk(beats: Beat[]): boolean {
   return beats.length === 1 && SMALL_TALK.has(beats[0]!.kind);
 }
@@ -754,6 +759,17 @@ function lineKey(beat: Beat): string {
 
 async function* once(text: string): AsyncGenerator<string> {
   yield text;
+}
+
+/** The line up to the last word played. Reports can begin with the tail of an earlier line, so match by the end. */
+export function playedPart(line: string, played: string): string {
+  const p = played.trim();
+  if (line.startsWith(p)) return p;
+  for (let from = 0; from < p.length; from += 1) {
+    const at = p.length - from > 3 ? line.indexOf(p.slice(from)) : -1;
+    if (at === 0) return p.slice(from).trim();
+  }
+  return "";
 }
 
 /** The rest of a line, from the start of the sentence in which it was cut. */

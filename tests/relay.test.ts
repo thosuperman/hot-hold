@@ -4,7 +4,7 @@ import { loadConfig } from "../src/config.js";
 import { parseActs, type FactReader } from "../src/dialogue/reader.js";
 import type { LineRequest, LineWriter } from "../src/dialogue/writer.js";
 import { createHotHoldServer, type HotHoldServer } from "../src/server.js";
-import type { Timings } from "../src/session/call-session.js";
+import { playedPart, type Timings } from "../src/session/call-session.js";
 import { FakeRelay, type FakeRelayOptions } from "../src/tools/fake-relay.js";
 
 /** Simulated calls. These check our logic, not Twilio's audio. */
@@ -62,6 +62,16 @@ const quiet = (r: FakeRelay) => () => !r.speaking();
 async function pastIntro(r: FakeRelay) {
   await r.until(() => r.lines.length >= 2 && !r.speaking(), "the opening");
 }
+
+describe("captions", () => {
+  it("show the words played, without the tail of the line before", () => {
+    const line = "Victoria, whoever takes this is on call.";
+    expect(playedPart(line, "Victoria, whoever ")).toBe("Victoria, whoever");
+    expect(playedPart(line, "WeekendsVictoria, whoever")).toBe("Victoria, whoever");
+    expect(playedPart(line, "")).toBe("");
+    expect(playedPart(line, "something else")).toBe("");
+  });
+});
 
 describe("simulated call", () => {
   it("plays the introduction and opening in different voices", async () => {
@@ -418,9 +428,10 @@ describe("facts read while the reply is written", () => {
     await pastIntro(r);
     r.say("What does Greg do?");
     r.say("on weekends.");
-    r.say("I like trains.");
-    await r.until(() => seen.length === 3, "three readings");
-    expect(seen).toEqual(["What does Greg do?", "What does Greg do on weekends.", "I like trains."]);
+    for (const line of ["I like trains.", "Sorry.", "I misspoke.", "I hate trains.", "They are loud."]) r.say(line);
+    await r.until(() => seen.length === 7, "seven readings");
+    expect(seen.slice(0, 3)).toEqual(["What does Greg do?", "What does Greg do on weekends.", "I like trains."]);
+    expect(seen.slice(5)).toEqual(["Sorry I misspoke I hate trains.", "They are loud."]);
   });
 
   it("carries on if the reader fails", async () => {

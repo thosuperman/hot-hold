@@ -9,7 +9,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;transition:background var(--t),color var(--t)}
 [data-mode=pub] .prv,[data-mode=prv] .pub{display:none}
 h1,h2,h3,.logo b,.call,.starkey,.state,.offer{font-family:Anybody,"Arial Black",sans-serif;font-weight:900;line-height:1;text-wrap:balance;margin:0}
-h1{font-size:clamp(38px,4.7vw,78px);font-stretch:112%;letter-spacing:-.02em;line-height:.94}
+h1{font-size:clamp(38px,4.3vw,72px);font-stretch:112%;letter-spacing:-.02em;line-height:.94}
 h2{font-size:clamp(30px,4vw,54px);font-stretch:110%;letter-spacing:-.015em}
 h3{font-size:26px;font-stretch:105%}
 [data-mode=prv] h1,[data-mode=prv] h2{font-stretch:62%}
@@ -48,7 +48,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-size:22px}
 nav{display:flex;gap:26px}nav a{font-weight:600;text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
 .pitch{position:relative;padding:clamp(20px,5vh,64px) 0 40px max(5vw,18px);max-width:calc(100vw - var(--w));display:grid;gap:22px}
-.lede{font-size:clamp(18px,1.5vw,21px);max-width:27em}
+.lede{font-size:clamp(18px,1.4vw,21px);max-width:22em}
 .go{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .call{background:var(--red);color:#fff;font-size:26px;padding:20px 34px;border-radius:16px;box-shadow:0 7px 0 #b32a17;text-decoration:none;display:inline-block;transition:transform .08s,box-shadow .08s}
 .call:hover{background:#ff5b45}.call:active{transform:translateY(6px);box-shadow:0 1px 0 #b32a17}.call:disabled{background:#8b849c;box-shadow:0 7px 0 #645d77;cursor:default}
@@ -94,7 +94,7 @@ footer{font-size:15px;display:grid;gap:12px}footer p{width:100%}
 .book h2{font-size:19px;font-stretch:85%!important}.book li{padding:8px 0;border-bottom:1px solid #d9c98a;line-height:1.35;font-size:16px}.book li.used{text-decoration:line-through;opacity:.65}.book li.new{animation:pop .5s}.book .empty{border:0;color:#5f5636}.book .broken::after{content:" They noticed.";color:#b3240f;font-weight:700}
 @keyframes pop{0%{transform:scale(.8);background:#ffd84d}}
 .keys{position:relative;grid-row:3;display:flex;align-items:center;gap:18px;padding:0 max(3vw,16px) 24px}
-.starkey.big{padding:18px 40px;font-size:22px}.starkey.big b{font-size:64px}.keys p{background:var(--card);border-radius:12px;padding:12px 16px;max-width:22em;font-weight:600;font-size:16px;line-height:1.35}
+.starkey.big{padding:18px 40px;font-size:22px}.starkey.big b{font-size:64px}.keys p{order:0;background:var(--card);border-radius:12px;padding:12px 16px;max-width:22em;font-weight:600;font-size:16px;line-height:1.35}
 
 /* after the call */
 #after{min-height:100svh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}

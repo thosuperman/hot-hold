@@ -32,7 +32,7 @@ async function run(pairs: ReadonlyArray<readonly [string, string]>, expected: bo
   const results: boolean[] = new Array(pairs.length).fill(false);
   let next = 0;
   await Promise.all(
-    Array.from({ length: 4 }, async () => {
+    Array.from({ length: 8 }, async () => {
       while (next < pairs.length) {
         const i = next++;
         results[i] = await found(pairs[i]!, withReader);
@@ -55,7 +55,7 @@ const missed: string[] = [];
 let right = 0;
 let nextIntent = 0;
 await Promise.all(
-  Array.from({ length: 4 }, async () => {
+  Array.from({ length: 8 }, async () => {
     while (nextIntent < INTENTS.length) {
       const [text, expected] = INTENTS[nextIntent++]!;
       const t = Date.now();
